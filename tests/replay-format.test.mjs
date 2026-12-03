@@ -134,6 +134,21 @@ test("a streak lives through today until a day passes without music; the longest
   assert.equal(streakNow([day("2026-10-31"), day("2026-11-01"), day("2026-11-02")], today).current, 3, "across a month end");
 });
 
+test("1–2 December 2026 (the outage) don't break a streak or add to it; a day you did play there counts", async () => {
+  const { streakNow } = await import("../.test-build/replay-format.mjs");
+  const day = (date, ms = 60_000) => ({ date, ms });
+  const november = Array.from({ length: 11 }, (_, i) => day(`2026-11-${20 + i}`)); // 20–30 Nov
+  const dec3 = new Date(2026, 11, 3, 15, 0);
+  assert.equal(streakNow(november, dec3).current, 11, "nothing played on 1–2 Dec: the November run is still alive on the 3rd");
+  assert.equal(streakNow([...november, day("2026-12-03")], dec3).current, 12, "playing on the 3rd carries it on");
+  assert.equal(streakNow([...november, day("2026-12-01"), day("2026-12-03")], dec3).current, 13, "a day played during the outage still counts");
+  assert.equal(streakNow(november, new Date(2026, 11, 4, 15, 0)).current, 0, "the 3rd is an ordinary day: missing it ends the run");
+  const spanning = streakNow([...november, day("2026-12-03")], dec3);
+  assert.deepEqual([spanning.best, spanning.bestFrom, spanning.bestTo], [12, "2026-11-20", "2026-12-03"], "the longest run spans the outage");
+  assert.deepEqual(streaks([...november, day("2026-12-03")]), { active: 12, longest: 12 }, "Replay's longest streak agrees");
+  assert.equal(streakNow([day("2026-11-29"), day("2026-12-04")], new Date(2026, 11, 4, 15, 0)).current, 1, "missing 30 Nov still ends it: only the outage days are spared");
+});
+
 test("the calendar: whole weeks from the locale's first weekday, days ahead marked, the rest blank", async () => {
   const { calendarWeeks, periodRange } = await import("../.test-build/replay-format.mjs");
   const now = new Date(2026, 10, 3, 15, 0); // Tue 3 Nov 2026

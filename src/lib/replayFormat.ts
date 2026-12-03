@@ -141,19 +141,7 @@ export function biggestDay(days: readonly { date: string; ms: number }[]): { dat
 
 /** Days with any listening, and the longest run of them back to back. */
 export function streaks(days: readonly { date: string; ms: number }[]): { active: number; longest: number } {
-  const listened = [...new Set(days.filter((d) => d.ms > 0).map((d) => d.date))].sort();
-  let longest = 0;
-  let run = 0;
-  let prev: Date | null = null;
-  for (const date of listened) {
-    // Noon, so a daylight-saving change never makes two days look 23 or 25 hours apart.
-    const day = new Date(`${date}T12:00:00`);
-    const next = prev ? new Date(prev.getFullYear(), prev.getMonth(), prev.getDate() + 1, 12) : null;
-    run = next && isoDay(next) === isoDay(day) ? run + 1 : 1;
-    longest = Math.max(longest, run);
-    prev = day;
-  }
-  return { active: listened.length, longest };
+  return { active: new Set(days.filter((d) => d.ms > 0).map((d) => d.date)).size, longest: streakNow(days).best };
 }
 
 /** The local day before / after a "YYYY-MM-DD" (noon-based, so daylight saving never skips one). */
@@ -203,6 +191,19 @@ export function calendarWeeks(
 }
 
 /**
+ * 1–2 December 2026: a change on YouTube's side stopped every song from playing until 1.2.1, so a day
+ * without music here doesn't end a streak. It doesn't add to one either; a day you did play counts.
+ */
+const STREAK_PAUSED = new Set(["2026-12-01", "2026-12-02"]);
+
+/** The next day of a streak before or after `date`, stepping past paused days without music. */
+function streakStep(listened: ReadonlySet<string>, date: string, by: 1 | -1): string {
+  let d = shiftDay(date, by);
+  while (STREAK_PAUSED.has(d) && !listened.has(d)) d = shiftDay(d, by);
+  return d;
+}
+
+/**
  * Your streak as of `today`: the run of back-to-back listening days that
  * ends today, or yesterday while today is still to play (a streak breaks
  * only once a whole day passes without music), and your longest run, with
@@ -217,11 +218,11 @@ export function streakNow(
   let bestFrom: string | null = null;
   let bestTo: string | null = null;
   for (const start of [...listened].sort()) {
-    if (listened.has(shiftDay(start, -1))) continue;
+    if (listened.has(streakStep(listened, start, -1))) continue;
     let end = start;
     let len = 1;
-    while (listened.has(shiftDay(end, 1))) {
-      end = shiftDay(end, 1);
+    while (listened.has(streakStep(listened, end, 1))) {
+      end = streakStep(listened, end, 1);
       len++;
     }
     if (len >= best) [best, bestFrom, bestTo] = [len, start, end];
@@ -229,7 +230,7 @@ export function streakNow(
   const todayKey = isoDay(today);
   const heard = listened.has(todayKey);
   let current = 0;
-  for (let d = heard ? todayKey : shiftDay(todayKey, -1); listened.has(d); d = shiftDay(d, -1)) current++;
+  for (let d = heard ? todayKey : streakStep(listened, todayKey, -1); listened.has(d); d = streakStep(listened, d, -1)) current++;
   return { current, today: heard, best, bestFrom, bestTo };
 }
 
