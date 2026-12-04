@@ -1,6 +1,6 @@
 import { SYNCED_STORES } from "../src/lib/config";
 import { artworkUrlOk } from "../src/lib/artwork";
-import { eqGainsOk, eqPresetsOk, matchLanguageOk } from "./backup-transfer";
+import { eqGainsOk, eqPresetsOk, hiddenShortcutsOk, matchLanguageOk, profilePhotoOk } from "./backup-transfer";
 import { DEVICE_SETTINGS_FIELDS } from "./sync-merge";
 
 export const MAX_CLOUD_PAYLOAD_BYTES = 8 * 1024 * 1024;
@@ -224,6 +224,10 @@ export function validateCloudPayload(name: string, payload: unknown): boolean {
         if (!eqGainsOk(v)) { delete state[key]; sanitized = true; }
       } else if (key === "eqPresets") {
         if (!eqPresetsOk(v)) { delete state[key]; sanitized = true; }
+      } else if (key === "profilePhoto") {
+        if (!profilePhotoOk(v)) { delete state[key]; sanitized = true; }
+      } else if (key === "hiddenShortcuts") {
+        if (!hiddenShortcutsOk(v)) { delete state[key]; sanitized = true; }
       } else if (typeof v !== "boolean") {
         // Unknown or non-conforming keys are dropped, not fatal: a value from
         // a different build must not be able to brick the whole account.

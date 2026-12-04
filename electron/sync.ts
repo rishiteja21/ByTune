@@ -615,10 +615,13 @@ export async function syncNowExclusive(): Promise<{ pushed: string[]; pulled: st
         await backupStore(name, local);
         await backupStore(name, remote.payload);
         // A fresh install's first sync: its AutoPlay value is only the new
-        // default (on), so the account's own choice wins rather than being
-        // overwritten on every device.
+        // default (on), and an empty photo or no hidden shortcuts only means
+        // nothing was set here yet, so the account's own choices win rather
+        // than being overwritten on every device.
         const firstSettings = name === "settings" && m.syncedAt === 0 && local && typeof local === "object";
-        const localForMerge = firstSettings ? withoutKey(local, "autoplay") : local;
+        const fresh = (local as { state?: Record<string, unknown> }).state ?? {};
+        const unset = ["autoplay", ...(fresh.profilePhoto === "" ? ["profilePhoto"] : []), ...(Array.isArray(fresh.hiddenShortcuts) && fresh.hiddenShortcuts.length === 0 ? ["hiddenShortcuts"] : [])];
+        const localForMerge = firstSettings ? unset.reduce(withoutKey, local) : local;
         const mergedEnvelope = mergeStore(name, localForMerge, remote.payload);
         const next = mergedEnvelope ?? (remote.updatedAt > m.syncedAt ? remote.payload : local);
         await writeLocalStore(name, next);

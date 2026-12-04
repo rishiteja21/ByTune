@@ -173,6 +173,27 @@ test("a fresh install's first settings sync keeps the account's AutoPlay choice"
   } finally { await h.close(); }
 });
 
+test("a fresh install's first settings sync keeps the account's photo and hidden shortcuts", async () => {
+  const h = fixture();
+  try {
+    await h.invoke("auth:signIn", "alice", "password");
+    // The app writes its defaults (no photo, nothing hidden) before the first settings sync…
+    h.sync.resetSyncState("A");
+    const doc = await h.invoke("data:scope");
+    await h.invoke("data:write", "settings", envelope({ profilePhoto: "", hiddenShortcuts: [], crossfadeSeconds: 6 }), doc);
+    // …while the account has a photo and hides Replay.
+    const photo = `data:image/jpeg;base64,${"A".repeat(40)}`;
+    h.rows([row("settings", { state: { profilePhoto: photo, hiddenShortcuts: ["replay"], crossfadeSeconds: 0 }, version: 0 })]);
+    await h.sync.syncNow();
+    const settings = h.disk.readData("settings").state;
+    assert.equal(settings.profilePhoto, photo, "the account's photo is not overwritten by the empty default");
+    assert.deepEqual(plain(settings.hiddenShortcuts), ["replay"]);
+    assert.equal(settings.crossfadeSeconds, 6, "other local settings still win, as before");
+    const uploaded = h.uploads.filter((v) => v.store_name === "settings").at(-1);
+    assert.equal(uploaded?.payload.state.profilePhoto, photo, "the photo goes back up intact");
+  } finally { await h.close(); }
+});
+
 test("local songs never upload their absolute file path", async () => {
   const h = fixture();
   try {

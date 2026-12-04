@@ -117,6 +117,23 @@ for (const method of ["syncNow", "restoreNow"]) {
     assert.deepEqual(plain(written(dropped.writes, "settings")[1].state), {});
   });
 
+  test(`${method} keeps the profile photo and hidden shortcuts and drops malformed ones`, async () => {
+    const profilePhoto = `data:image/jpeg;base64,${"A".repeat(40)}`;
+    const kept = await fixture([row({ state: { profilePhoto, hiddenShortcuts: ["replay", "local"] } }, "settings")]);
+    await kept.api[method]();
+    assert.deepEqual(plain(written(kept.writes, "settings")[1].state), { profilePhoto, hiddenShortcuts: ["replay", "local"] });
+    for (const bad of [
+      { profilePhoto: "https://example.com/me.jpg" },
+      { profilePhoto: `data:image/jpeg;base64,${"A".repeat(400_000)}` },
+      { hiddenShortcuts: ["liked"] },
+      { hiddenShortcuts: "replay" },
+    ]) {
+      const h = await fixture([row({ state: bad }, "settings")]);
+      await h.api[method]();
+      assert.deepEqual(plain(written(h.writes, "settings")[1].state), {}, JSON.stringify(bad).slice(0, 60));
+    }
+  });
+
   test(`${method} sanitizes settings and listening rows instead of rejecting them`, async () => {
     const h = await fixture([
       row({ state: { downloadDir: "C:\\evil", autoplay: true, crossfadeSeconds: 999, hideVolumeBar: false } }, "settings"),
