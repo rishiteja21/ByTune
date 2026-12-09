@@ -61,7 +61,15 @@ export function SpaceAppView({ app }: { app: SpaceApp }) {
 
   const { connected, problem } = app.status;
   const live = connected && !problem;
-  const kind = !connected ? "Not connected" : problem ? "Needs reconnecting" : app.status.name ? `Connected as ${app.status.name}` : "Connected";
+  const kind = !connected
+    ? app.connect
+      ? "Not connected"
+      : "Playlists by link"
+    : problem
+      ? "Needs reconnecting"
+      : app.status.name
+        ? `Connected as ${app.status.name}`
+        : "Connected";
   const facts = [
     added.length ? `${plural(added.length, "playlist", "playlists")} in your library` : null,
     live ? (app.playlists.length ? `${plural(app.playlists.length, "playlist", "playlists")} in your account` : refreshing ? "Reading your account" : null) : null,

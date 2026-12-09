@@ -325,7 +325,8 @@ test("Apple Music without Connect: Add playlist leads, no Connect button or paid
     try {
       const hero = h.$(".collection-hero");
       assert.equal(hero.querySelector("h1").textContent, "Apple Music");
-      assert.doesNotMatch(hero.textContent, /paid Apple Music plan/);
+      assert.doesNotMatch(hero.textContent, /paid Apple Music plan|Not connected/);
+      assert.match(hero.textContent, /Playlists by link/);
       assert.match(hero.textContent, playlists.length ? /2 playlists in your library/ : /Add a shared Apple Music playlist with its link/);
       const buttons = h.$$(".collection-hero button").map((b) => b.textContent);
       assert.ok(!buttons.some((t) => /Connect/.test(t)), "no Connect Apple Music");
