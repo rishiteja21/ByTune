@@ -27,7 +27,7 @@ It ships natively on Windows, macOS and Linux from one codebase.
 - **YouTube Music on the desktop** — a home feed that learns from the songs you finish and skip, Explore with moods, genres and podcasts, and search across songs / videos / albums / artists / playlists, all without an account
 - **Word-synced lyrics** — the current line (and word) highlighted in time with the music, auto-scrolling, click any line to jump; 13 lyric sources, including [LRCLIB](https://lrclib.net) and Musixmatch, with timing you can nudge per song ([how it works](https://bytune.space/lyrics))
 - **Rooms** — listen together with up to 10 people, you included, everyone hearing the same song at the same moment on their own computer ([how Rooms work](https://bytune.space/listen-together))
-- **Spotify playlists** — paste a public playlist link or a list of songs, and ByTune finds each one on YouTube Music; no Spotify sign-in needed
+- **Spotify and Apple Music playlists** — paste a public Spotify or Apple Music playlist link, or a list of songs, and ByTune finds each one on YouTube Music; no sign-in to either needed
 - **Endless AutoPlay** — when the queue runs out, songs that fit keep the music going
 - **Fullscreen Now Playing** — big artwork, queue and lyrics in one view, with optional moving covers
 - **Mini player (picture-in-picture)** — a compact always-on-top window that stays out of the way, and folds into a slim bar
@@ -53,7 +53,7 @@ How ByTune compares with Spotify, YouTube Music and the other open-source player
 
 A Room lets up to 10 people, host included, hear the same song at the same moment, each on their own Windows PC, Mac or Linux computer. One person starts a Room and shares its six-character code or an invite link; the others join from ByTune. Anyone can play, pause, skip or change the shared queue of up to 100 songs, unless the host turns on **Only the host controls the music**. Each computer checks its place every few seconds and corrects itself when it drifts more than about a second.
 
-Everyone needs ByTune 1.1.0 or later and a free ByTune account. Songs from your own music folders can't play in a Room, and there's no chat, so talk over a call while you listen. More on how Rooms work: [bytune.space/listen-together](https://bytune.space/listen-together).
+Everyone needs ByTune 1.1.0 or later and a free sign-in with Google. Songs from your own music folders can't play in a Room, and there's no chat, so talk over a call while you listen. More on how Rooms work: [bytune.space/listen-together](https://bytune.space/listen-together).
 
 ## Screenshots
 
@@ -99,7 +99,7 @@ A proper queue: see what's playing and what's next, reorder by drag, add with "P
 
 ![ByTune Liked Songs page under a wall of its covers, with play and shuffle](docs/screenshots/library.jpg)
 
-Your library persists on disk and restores on launch: liked songs, your own playlists, downloads and listening history — with an optional free account that keeps it in sync between your computers and safe even if this computer's app data is wiped.
+Your library persists on disk and restores on launch: liked songs, your own playlists, downloads and listening history — and if you sign in with Google, it syncs between your computers through a hidden ByTune folder in your own Google Drive, safe even if this computer's app data is wiped. ByTune sees nothing else in your Drive.
 
 ### Local music
 
@@ -119,7 +119,7 @@ Save songs for offline listening, with live progress, an "Open folder" shortcut,
 
 <p align="center"><img src="docs/screenshots/replay-card.jpg" alt="ByTune Replay story card with minutes listened, top songs and top artists" width="300"></p>
 
-Replay counts your listening, and follows your account if you sign in: minutes, plays, your top songs, artists and albums, your streak and the hour you listen most, by week, month, year or all time. **Share** turns it into a 1080 × 1920 card sized for a story.
+Replay counts your listening, and follows you through your Google Drive if you sign in: minutes, plays, your top songs, artists and albums, your streak and the hour you listen most, by week, month, year or all time. **Share** turns it into a 1080 × 1920 card sized for a story.
 
 ### Settings
 
@@ -136,7 +136,7 @@ Streaming and download quality, a 10-band equalizer, volume leveling and the out
 | Streaming from YouTube Music (no Google sign-in) | ✅ |
 | Search (songs / videos / albums / artists / playlists) | ✅ |
 | Word- or line-synced lyrics from 13 sources, with click-to-seek | ✅ |
-| Rooms: listen together with up to 10 people, you included | ✅ (free account) |
+| Rooms: listen together with up to 10 people, you included | ✅ (free Google sign-in) |
 | Spotify playlist import (public link or a list of songs) | ✅ |
 | Fullscreen Now Playing view | ✅ |
 | Mini player (picture-in-picture) with a compact bar | ✅ |
@@ -149,7 +149,7 @@ Streaming and download quality, a 10-band equalizer, volume leveling and the out
 | 10-band equalizer, volume leveling, output device picker | ✅ |
 | Crossfade, Automix, skip silence, playback speed, sleep timer | ✅ |
 | Update notices in the app | ✅ |
-| Optional free account: library sync between computers | ✅ |
+| Optional library sync between computers, through your own Google Drive | ✅ |
 | Windows media keys + SMTC overlay, close to tray (music pauses) | ✅ Windows |
 | Native traffic lights & hidden-inset title bar | ✅ macOS |
 | macOS menu bar with playback controls | ✅ macOS |
@@ -167,12 +167,12 @@ Streaming and download quality, a 10-band equalizer, volume leveling and the out
 
 ## Why ByTune?
 
-- **No ads, no subscription.** Everything is free, including the optional account — no paid tier, no locked features, no dark patterns.
+- **No ads, no subscription.** Everything is free, including sync — no paid tier, no locked features, no dark patterns.
 - **Desktop-first.** A real window, media keys, keyboard shortcuts, a taskbar- and Dock-friendly mini player — not a website in a wrapper.
 - **Two libraries, one player.** Streaming from YouTube Music and your own files, side by side, with the same queue, lyrics and downloads.
 - **Listen together.** Rooms keep friends on the same song at the same moment, each on their own computer.
-- **No login required.** Guest mode keeps your data on this computer; accounts are optional, and only Rooms need one.
-- **Open source.** GPL-3.0; every line is inspectable and contributions are welcome. The app has no telemetry or analytics: your listening stats stay on your computer, or in your own account if you sign in.
+- **No login required.** Guest mode keeps your data on this computer; signing in is optional, and only Rooms need it.
+- **Open source.** GPL-3.0; every line is inspectable and contributions are welcome. The app has no telemetry or analytics: your listening stats stay on your computer, or in your own Google Drive if you sign in.
 
 ByTune is not affiliated with or endorsed by YouTube, Google or Spotify, and it is unrelated to ByTune Electronics Co., Ltd.
 
@@ -212,7 +212,7 @@ Shortcuts never hijack typing — they only fire when a text field isn't focused
 
 **Is ByTune free?**
 
-Yes. It's open source under GPL-3.0, with no ads, no subscription and nothing behind a paywall. Accounts are free too, and only Rooms need one.
+Yes. It's open source under GPL-3.0, with no ads, no subscription and nothing behind a paywall. Signing in is free too, and only Rooms need it.
 
 **Is ByTune a good Spotify alternative?**
 
@@ -220,11 +220,11 @@ If you want a free desktop music player without ads, that's what it's built for:
 
 **Is ByTune safe?**
 
-Its code is public, so anyone can check what it does, and the app has no telemetry or analytics: your listening stats stay on your computer, or in your own account if you sign in. Every release file has a SHA-256 checksum on GitHub, and the current ones are listed [below](#verify-your-download), so you can confirm your download is the one this project built. The installers aren't code-signed yet, which is why Windows SmartScreen or macOS asks once before the first launch. Get ByTune only from [bytune.space](https://bytune.space/download) or this repository's [Releases page](https://github.com/rishiteja21/ByTune/releases).
+Its code is public, so anyone can check what it does, and the app has no telemetry or analytics: your listening stats stay on your computer, or in your own Google Drive if you sign in. Every release file has a SHA-256 checksum on GitHub, and the current ones are listed [below](#verify-your-download), so you can confirm your download is the one this project built. The installers aren't code-signed yet, which is why Windows SmartScreen or macOS asks once before the first launch. Get ByTune only from [bytune.space](https://bytune.space/download) or this repository's [Releases page](https://github.com/rishiteja21/ByTune/releases).
 
 **Does it need a YouTube Music Premium or Google account?**
 
-No. ByTune streams YouTube Music's public catalog without a Google sign-in. A free ByTune account is optional: it keeps your library, settings and Replay history in sync between computers, and it's needed for Rooms.
+No. ByTune streams YouTube Music's public catalog without a Google sign-in. Signing in with Google is optional: it syncs your library, settings and Replay history between computers through a hidden ByTune folder in your own Google Drive, and Rooms need it. ByTune accounts made with a username before 1.3.0 keep syncing until 8 February 2027 and move to Google Drive with one sign-in.
 
 **Is this the official YouTube Music app?**
 
@@ -236,11 +236,11 @@ Windows 10 and 11 (64-bit), macOS 13 Ventura or later on Apple Silicon and Intel
 
 **Can I listen to music together with friends?**
 
-Yes, in a Room: up to 10 people, you included, hear the same song at the same moment, each on their own computer. Share the six-character code or an invite link, and play from a shared queue of up to 100 songs. Everyone needs a free ByTune account, and songs from your own files stay out of Rooms. [How Rooms work](https://bytune.space/listen-together).
+Yes, in a Room: up to 10 people, you included, hear the same song at the same moment, each on their own computer. Share the six-character code or an invite link, and play from a shared queue of up to 100 songs. Everyone needs a free sign-in with Google, and songs from your own files stay out of Rooms. [How Rooms work](https://bytune.space/listen-together).
 
 **Can I import my Spotify playlists?**
 
-Yes. Paste a public Spotify playlist link, or a list of songs one per line as `Artist - Title`, and ByTune finds each song on YouTube Music. No Spotify sign-in is needed, and any song it can't find is listed as *Not on YouTube Music*.
+Yes. Paste a public Spotify or Apple Music playlist link, or a list of songs one per line as `Artist - Title`, and ByTune finds each song on YouTube Music. No sign-in to either is needed, and any song it can't find is listed as *Not on YouTube Music*.
 
 **Can I play my own music files?**
 
@@ -260,7 +260,7 @@ From [bytune.space/download](https://bytune.space/download) or this repository's
 
 **Streaming & audio** — youtubei.js (YouTube Music / InnerTube) · bgutils-js (BotGuard PO tokens) · music-metadata (local files)
 
-**Backend (optional account)** — Supabase (auth, library sync and Rooms)
+**Sync and Rooms (optional sign-in)** — Google sign-in with the Drive API's hidden app folder (library sync), Supabase (Rooms, and ByTune accounts until they close)
 
 **Build & tooling** — Vite · esbuild · electron-builder (NSIS installer on Windows · DMG/ZIP for Apple Silicon and Intel on macOS · AppImage, deb and rpm for x64 and ARM64 on Linux) · Node's built-in test runner
 
@@ -296,19 +296,25 @@ To build it yourself, `npm run dist:mac` produces `ByTune-<version>-arm64.dmg` /
 - **Any distribution:** the AppImage, which needs no install: `chmod +x ByTune-x86_64.AppImage`, then run it
 
 The deb and rpm put ByTune in your app menu with a `bytune` command, and on Ubuntu 24.04 and newer they add an AppArmor profile so Chromium's sandbox can run there. Updates install from inside the app: a package asks for your password, as any system package does, and an AppImage replaces itself where it is.
-Run the installer, launch ByTune, and pick **Continue as guest** (data stays on this computer) or create an account for cloud backup.
+Run the installer, launch ByTune, and pick **Continue as guest** (data stays on this computer) or **Continue with Google** to sync your library through your own Google Drive.
 
 ### Verify your download
 
-Every release asset has a published SHA-256 checksum. Check yours against the list below (current as of **v1.2.1**):
+Every release asset has a published SHA-256 checksum. Check yours against the list below (current as of **v1.3.0**):
 
 | Asset | SHA-256 |
 |---|---|
-| `ByTune-Setup.exe` | `548352b19fc5718e23c03f808e8d3d25bd2b1ac7eb4d3c0fe615453a203e112c` |
-| `ByTune-1.2.1-arm64.dmg` | `536491441035c7e249ddf0ea366371419906f584fb74a8c57318134619d01fce` |
-| `ByTune-1.2.1-arm64.zip` | `dc4854663a9e3952558ae1ee43cdcd98658e04ca50e7619506b6f3d91bc0faf1` |
-| `ByTune-1.2.1-x64.dmg` | `e8ea5049db98ea38f530711425ced21142e99e72ca32739d6de018c909d00b9f` |
-| `ByTune-1.2.1-x64.zip` | `b16b32690fac265466cc4366df19db7e427ca8ee0e0b90f18ec1f72fed3fab04` |
+| `ByTune-Setup.exe` | `754a86e4c6d888ed76f04461284fd54829c0336aa805ed913e4e716fae8d55d5` |
+| `ByTune-1.3.0-arm64.dmg` | `edd4973c406fb85d5a9409327ad7ffc632f4dac644a8f94dc686eb08ffbc35d7` |
+| `ByTune-1.3.0-arm64.zip` | `4c9eb057a3465962fd0278d14744cb98ecf46e1ca0af1a83d0548588de4c4aa9` |
+| `ByTune-1.3.0-x64.dmg` | `f6a7440550109d2266785805c7c67a3d279914739129fce2a5136fbfacd45235` |
+| `ByTune-1.3.0-x64.zip` | `f77b7d46838aff700d74fdc1a77376a733bd0f47e3e113cf58b36cdc734afb49` |
+| `ByTune-x86_64.AppImage` | `ced587a3079952210ed4c3cfe4fc156ac2eac210393455dbf4fa6c23e7eed65d` |
+| `ByTune-arm64.AppImage` | `8fb028be47b0e20a00f5ab6807b59b545d93cbfdd42cba127ebabc7a4fecd53b` |
+| `bytune_1.3.0_amd64.deb` | `7bb927c6dcf33f8ca2d2208f3115b16a8768ca7e2e335bf90e8b7e2de8f29552` |
+| `bytune_1.3.0_arm64.deb` | `5f41548b8b864972ce058194f66dc3dd98e59a34026e2c90188c1b99748c7cca` |
+| `bytune-1.3.0.x86_64.rpm` | `a3263266a5e41e3b548a44d2660693fd8a4a08cea9c0283fb907e809e0bebde4` |
+| `bytune-1.3.0.aarch64.rpm` | `f4d5d6da3a6fb941f6d6475f98c6ec28eb223a5f29227a24cea74e6e0a8f45de` |
 
 ```powershell
 # Windows (PowerShell)
@@ -317,7 +323,7 @@ Get-FileHash .\ByTune-Setup.exe -Algorithm SHA256
 
 ```bash
 # macOS
-shasum -a 256 ByTune-1.1.1-arm64.dmg
+shasum -a 256 ByTune-1.3.0-arm64.dmg
 # Linux
 sha256sum ByTune-x86_64.AppImage
 ```
@@ -361,10 +367,12 @@ Electron main process
   ├─ downloads       track downloader with progress events
   ├─ pip             mini player window (always-on-top, state-synced)
   ├─ mac-menu        native menu bar template + command bridge (macOS)
-  ├─ supabase        auth (username / Google / guest) + cloud backup
+  ├─ google-auth     Google sign-in (PKCE, in your browser)
+  ├─ drive           library sync in Drive's hidden app folder
+  ├─ supabase        Rooms sign-in + ByTune accounts until they close
   └─ persist         JSON persistence for your library & settings
         │
-Providers & storage (YouTube Music · LRCLIB · local files · optional Supabase account)
+Providers & storage (YouTube Music · LRCLIB · local files · Google Drive sync · Supabase for Rooms)
 ```
 
 A deeper dive — including how anonymous YouTube Music streaming works (BotGuard PO tokens, InnerTube client rotation, the local stream proxy) and how persistence, Automix analysis and local-music scanning are implemented — lives in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
