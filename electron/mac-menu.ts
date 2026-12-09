@@ -23,6 +23,8 @@ export type MenuCommand =
   | "play-pause"
   /** Not on a menu: main.ts sends it as the window closes to the Windows tray. */
   | "pause"
+  /** Not on a menu: the computer is going to sleep, or another macOS user took the screen. */
+  | "pause-away"
   | "next"
   | "previous"
   | "shuffle"

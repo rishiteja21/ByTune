@@ -13,6 +13,7 @@
 import { usePlayer } from "../stores/player";
 import { useUI } from "../stores/ui";
 import { useSleepTimer } from "./sleepTimer";
+import { stopHere } from "../stores/room";
 import type { RepeatMode } from "../stores/player";
 
 function runCommand(command: string): void {
@@ -25,6 +26,11 @@ function runCommand(command: string): void {
     // The window closed to the Windows tray: ByTune keeps running, quiet.
     case "pause":
       player.setPlaying(false);
+      break;
+    // Asleep, or another macOS user has the screen: stop until play is pressed. In a room only
+    // this computer stops; the room plays on.
+    case "pause-away":
+      stopHere({ until: "play" }, () => player.setPlaying(false));
       break;
     case "next":
       player.next(true);
