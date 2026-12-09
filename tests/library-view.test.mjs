@@ -131,7 +131,7 @@ test("Create opens the create menu", async () => {
   try {
     await h.click("Create playlist or folder");
     const items = useUI.getState().contextMenu?.items ?? [];
-    assert.deepEqual(items.map((i) => i.label), ["Playlist", "Folder", "Import from Spotify or a list", "Import a file"]);
+    assert.deepEqual(items.map((i) => i.label), ["Playlist", "Folder", "Import from a link or a list", "Import a file"]);
     assert.match(items[0].note, /Create a playlist with songs/);
     assert.match(items[1].note, /Organize your playlists/);
     await h.click("Create playlist or folder");

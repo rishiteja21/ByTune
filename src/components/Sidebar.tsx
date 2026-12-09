@@ -27,7 +27,7 @@ import { useUI } from "../stores/ui";
 import { EqBars } from "./primitives";
 import { FitText } from "./FitText";
 import { shortTitle } from "../lib/format";
-import { addSongsToPlaylists, staysOnDevice } from "../lib/devicePlaylists";
+import { addSongsToPlaylists, staysOnDevice, toggleLikeSong } from "../lib/devicePlaylists";
 import { upgradeArtwork } from "../lib/artwork";
 import { CreateMenu } from "./CreateMenu";
 import { askForNewFolder, folderMenuItems, playlistThumb, rowIsOpen } from "../lib/collection";
@@ -35,15 +35,17 @@ import { playlistOwnItems } from "../lib/trackActions";
 import { draggingFromPlaylist, dragHasAlbum, dragHasArtist, dragHasPlaylist, dragHasTrack, readAlbum, readArtist, readPlaylist, readTrack, type AlbumPayload, type ArtistPayload, type PlaylistPayload } from "../lib/dnd";
 import { requireBridge } from "../lib/bridge";
 import { downloadAll, startDownload } from "../lib/downloads";
-import { DOWNLOADS_COVER, LIKED_COVER, LOCAL_COVER, REPLAY_COVER } from "../lib/libraryCovers";
-import { askToConnectSpotify, useSpotify } from "../lib/spotify";
+import { DOWNLOADS_COVER, LIKED_COVER, LOCAL_COVER, REPLAY_COVER, SPACE_COVER } from "../lib/libraryCovers";
 import { useEdgeFades } from "../lib/useEdgeFades";
 import { arrange, moveKey } from "../lib/libraryOrder";
 import { useSortable, type SortableRowProps } from "../lib/useSortable";
-import { SpotifyIcon } from "./SpotifyIcon";
 import type { Track } from "../types";
+import { GlassBackdrop, useGlassDrawn } from "./GlassBackdrop";
+import { useSmoothCovers } from "../lib/smoothCovers";
 
-const SPOTIFY_ROW = "__spotify__";
+/** My Space took over the Spotify row's place, and keeps its id and "spotify" key, so saved pins, order and
+ *  hiding (and older ByTunes syncing them) carry on. */
+const SPACE_ROW = "__spotify__";
 
 /* ============================================================ nav */
 
@@ -52,7 +54,7 @@ interface LibRow {
   title: string;
   subtitle: string;
   thumb?: string;
-  kind: "playlist" | "artist" | "folder" | "local" | "downloads" | "replay" | "spotify";
+  kind: "playlist" | "artist" | "folder" | "local" | "downloads" | "replay" | "space";
   /** artist-imported playlists open the artist page instead of the list */
   artistId?: string;
   /** playlists: the folder they're filed in; folders: their own id */
@@ -72,6 +74,8 @@ interface Entry {
 
 /** `rail`: folded to a column of covers (drag the divider in, or press Enter on it). */
 function LibraryPill({ rail }: { rail: boolean }) {
+  const glassDrawn = useGlassDrawn();
+  useSmoothCovers((s) => s.version); // the collections' own sleeves, once smooth (upgradeArtwork)
   const liked = useLibrary((s) => s.liked);
   const playlists = useLibrary((s) => s.playlists);
   const folders = useLibrary((s) => s.folders);
@@ -79,9 +83,6 @@ function LibraryPill({ rail }: { rail: boolean }) {
   const downloads = useLibrary((s) => s.downloads);
   const pinnedSingles = useLibrary((s) => s.pinnedSingles);
   const hiddenShortcuts = useSettings((s) => s.hiddenShortcuts);
-  const spotifyConnected = useSpotify((s) => s.status.connected);
-  const spotifyProblem = useSpotify((s) => s.status.problem);
-  const spotifyPlaylists = useSpotify((s) => s.playlists);
   const navigate = useUI((s) => s.navigate);
   /** the page open in the middle panel: its row stays lit */
   const view = useUI((s) => s.view);
@@ -171,19 +172,13 @@ function LibraryPill({ rail }: { rail: boolean }) {
     pinned: singlePinned("local"),
     singleKey: "local",
   };
-  // Always listed: connected, it opens the account's playlists; not yet, it asks to connect.
-  const spotifyLists = spotifyPlaylists.length;
-  const spotifyRow: LibRow = {
-    id: SPOTIFY_ROW,
-    title: "Spotify",
-    subtitle: !spotifyConnected
-      ? "Connect your playlists"
-      : spotifyProblem
-        ? "Needs reconnecting"
-        : spotifyLists // 0 until the first read: Liked Songs is always one
-          ? `Connected · ${spotifyLists} ${spotifyLists === 1 ? "playlist" : "playlists"}`
-          : "Connected",
-    kind: "spotify",
+  // My Space opens like a folder: Spotify and Apple Music inside, each with its account and the playlists brought in from it.
+  const spaceRow: LibRow = {
+    id: SPACE_ROW,
+    title: "My Space",
+    subtitle: "Spotify and Apple Music",
+    thumb: SPACE_COVER,
+    kind: "space",
     pinned: singlePinned("spotify"),
     singleKey: "spotify",
   };
@@ -198,7 +193,7 @@ function LibraryPill({ rail }: { rail: boolean }) {
     singleKey: "replay",
   };
   // Hidden ones (Settings → Library, or the row's own menu) leave; Liked Songs always stays.
-  const singles: LibRow[] = [likedRow, spotifyRow, replayRow, downloadsRow, localRow].filter(
+  const singles: LibRow[] = [likedRow, spaceRow, replayRow, downloadsRow, localRow].filter(
     (r) => r.singleKey === "liked" || !hiddenShortcuts.includes(r.singleKey!)
   );
 
@@ -322,8 +317,7 @@ function LibraryPill({ rail }: { rail: boolean }) {
     if (r.id === "__liked__") {
       if (lib.isLiked(track.id)) {
         toast(`“${shortTitle(track.title)}” is already in your Liked Songs`);
-      } else {
-        lib.toggleLike(track);
+      } else if (!toggleLikeSong(track)) {
         toast(`Added “${shortTitle(track.title)}” to Liked Songs`, "success");
       }
     } else {
@@ -362,7 +356,7 @@ function LibraryPill({ rail }: { rail: boolean }) {
         let added = 0;
         for (const t of tracks) {
           if (!lib.isLiked(t.id)) {
-            lib.toggleLike(t);
+            toggleLikeSong(t);
             added += 1;
           }
         }
@@ -531,9 +525,8 @@ function LibraryPill({ rail }: { rail: boolean }) {
       case "replay":
         navigate({ name: "replay" });
         break;
-      case "spotify":
-        if (spotifyConnected) navigate({ name: "spotify" });
-        else askToConnectSpotify();
+      case "space":
+        navigate({ name: "space" });
         break;
     }
   };
@@ -704,10 +697,6 @@ function LibraryPill({ rail }: { rail: boolean }) {
               <Folder className="w-5 h-5 text-ink-hi/55" />
             </span>
           )
-        ) : r.kind === "spotify" ? (
-          <span className="w-12 h-12 rounded-md bg-ink-hi/[0.06] art-hairline shrink-0 grid place-items-center">
-            <SpotifyIcon className="w-6 h-6" />
-          </span>
         ) : r.thumb ? (
           <img src={upgradeArtwork(r.thumb)} alt="" draggable={false} className="w-12 h-12 rounded-md object-cover art-hairline shrink-0" />
         ) : (
@@ -752,7 +741,7 @@ function LibraryPill({ rail }: { rail: boolean }) {
       data-drop-rail={rail ? "" : undefined}
       className={`relative flex-1 min-h-0 flex flex-col glass-pill rounded-2xl overflow-hidden shadow-pill transition-shadow ${
         libHover ? "shadow-[0_0_44px_rgb(var(--accent)/0.14)]" : ""
-      }`}
+      }${glassDrawn ? " glass-drawn" : ""}`}
       onContextMenu={onLibraryContextMenu}
       onDragOver={(e) => {
         if (!dragHasPlaylist(e) && !dragHasArtist(e) && !dragHasAlbum(e)) return;
@@ -790,6 +779,7 @@ function LibraryPill({ rail }: { rail: boolean }) {
         }
       }}
     >
+      <GlassBackdrop recipe="pill" />
       {/* The whole-panel glow while a playlist/artist hovers over the panel. */}
       {libHover && (
         <div

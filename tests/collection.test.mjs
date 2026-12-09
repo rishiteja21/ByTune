@@ -60,12 +60,12 @@ test("the left-panel row of the page open in the middle panel", () => {
   const downloads = { id: "__downloads__", kind: "downloads" };
   const local = { id: "__local__", kind: "local" };
   const replay = { id: "__replay__", kind: "replay" };
-  const spotify = { id: "__spotify__", kind: "spotify" };
+  const space = { id: "__spotify__", kind: "space" };
   const mix = { id: "pl1", kind: "playlist" };
   const folder = { id: "f1", kind: "folder" };
   const artist = { id: "UCabc", kind: "artist" };
   const artistList = { id: "pl2", kind: "playlist", artistId: "UCabc" };
-  const rows = [liked, downloads, local, replay, spotify, mix, folder, artist, artistList];
+  const rows = [liked, downloads, local, replay, space, mix, folder, artist, artistList];
   const open = (view) => rows.filter((r) => rowIsOpen(r, view));
   assert.deepEqual(open({ name: "library", param: "liked" }), [liked]);
   assert.deepEqual(open({ name: "library", param: "downloaded" }), [downloads]);
@@ -73,7 +73,11 @@ test("the left-panel row of the page open in the middle panel", () => {
   assert.deepEqual(open({ name: "downloads" }), [downloads]);
   assert.deepEqual(open({ name: "local", param: "D:\\Music\\ENGLISH" }), [local], "a folder of local music is still Local Music");
   assert.deepEqual(open({ name: "replay" }), [replay]);
-  assert.deepEqual(open({ name: "spotify", param: "liked" }), [spotify]);
+  // My Space stays lit inside it: its own page, an app's page, an app's playlist.
+  assert.deepEqual(open({ name: "space" }), [space]);
+  assert.deepEqual(open({ name: "spotify", param: "liked" }), [space]);
+  assert.deepEqual(open({ name: "apple" }), [space]);
+  assert.deepEqual(open({ name: "apple", param: "p.V7VYlqXFvJXN3B" }), [space]);
   assert.deepEqual(open({ name: "playlist", param: "pl1" }), [mix]);
   assert.deepEqual(open({ name: "folder", param: "f1" }), [folder]);
   assert.deepEqual(open({ name: "artist", param: "UCabc" }), [artist, artistList], "the artist, and the playlist that opens the artist");

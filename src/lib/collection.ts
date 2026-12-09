@@ -88,8 +88,12 @@ export function rowIsOpen(row: { id: string; kind: string; artistId?: string }, 
     case "downloads":
     case "local":
     case "replay":
-    case "spotify":
       return row.kind === view.name;
+    // My Space stays lit inside it: on an app's page, or one of that app's playlists.
+    case "space":
+    case "spotify":
+    case "apple":
+      return row.kind === "space";
     case "playlist":
     case "folder":
       return row.kind === view.name && row.id === view.param;

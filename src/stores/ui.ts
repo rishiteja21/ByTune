@@ -25,8 +25,12 @@ export type ViewName =
   | "settings"
   /** a playlist being imported (lib/importSongs) */
   | "import"
-  /** the connected Spotify account's playlists; with a param, one of them (its id, or "liked") */
-  | "spotify";
+  /** My Space: the music apps brought into ByTune, Spotify and Apple Music */
+  | "space"
+  /** Spotify in My Space; with a param, one of the connected account's playlists (its id, or "liked") */
+  | "spotify"
+  /** Apple Music in My Space; with a param, one of the connected account's library playlists (its id) */
+  | "apple";
 
 export interface View {
   name: ViewName;
@@ -142,6 +146,8 @@ export interface UIState {
   /** Artwork URL the pointer is hovering — drives the middle panel's wash.
       null = at rest, the wash wears the playing track's colour. */
   tintThumb: string | null;
+  /** A collection header (its own wall of covers) is on the page: the middle panel's glow stands down. */
+  collectionHero: boolean;
   /** Bumped by the TopBar refresh button — Home drops its caches and
       re-orchestrates the feed (see lib/recs/feed + lib/recs/profile). */
   homeReloadNonce: number;
@@ -240,6 +246,7 @@ export const useUI = create<UIState>((set, get) => ({
   dialog: null,
   playlistPicker: null,
   tintThumb: null,
+  collectionHero: false,
   homeReloadNonce: 0,
   viewReloadNonce: 0,
 

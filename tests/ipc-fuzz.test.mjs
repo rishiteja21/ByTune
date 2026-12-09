@@ -74,6 +74,7 @@ async function loadIpcHandlers() {
         noteLocalWrite() {}, resetSyncState() {}, bindClient() {}, bindRestoredNotifier() {},
         flushPending() {}, flushMetaSync() {}, syncNow: async () => ({}), syncNowExclusive: async () => ({}),
         backupNow: async () => ({}), restoreNow: async () => ({}), syncStatus: () => ({}),
+        noteRead() {}, settleWrite: (_name, data) => data, checkSoon() {},
       };
       if (name === "./local-library") return {
         readLocalLibrary: () => ({ folders: [], tracks: [] }),
@@ -102,8 +103,13 @@ async function loadIpcHandlers() {
         spotifyPlaylists: async () => [], spotifyPlaylist: async () => ({ name: "", songs: [], total: 0 }),
         publicPlaylist: async () => ({ name: "", songs: [], total: 0 }), matchSong: async () => null,
       };
+      if (name === "./apple-music") return {
+        appleStatus: () => ({ connected: false }), connectAppleMusic: async () => ({ connected: false }), disconnectAppleMusic: async () => {},
+        forgetAppleMusic: async () => {}, moveAppleMusic: async () => {}, applePlaylists: async () => [],
+        applePlaylist: async () => ({ name: "", songs: [], total: 0 }), publicPlaylist: async () => ({ name: "", songs: [], total: 0 }),
+      };
       if (name === "./rooms") return {
-        onRoomChange() {}, roomView: () => ({ state: null, me: null, offsetMs: 0 }), createRoom: async () => ({}), joinRoom: async () => ({}),
+        onRoomChange() {}, forgetAccount() {}, roomView: () => ({ state: null, me: null, offsetMs: 0 }), createRoom: async () => ({}), joinRoom: async () => ({}),
         leaveRoom: async () => ({}), updateRoom: async () => ({}), setHostOnly: async () => ({}), makeHost: async () => ({}),
         removeMember: async () => ({}), stash: async () => {}, unstash: async () => null, resync() {}, recover: async () => {},
       };
@@ -120,7 +126,7 @@ async function loadIpcHandlers() {
       if (name === "./backup") return { backupExport: async () => ({}), backupImport: async () => ({}) };
       if (name === "./data-transition") return {
         serializeData: (fn) => Promise.resolve().then(fn),
-        documentScope: () => "scope", readForDocument: () => null, writeForDocument: async () => true,
+        documentScope: () => "scope", readForDocument: () => null, writeForDocument: async () => true, isCurrentDocument: () => true,
         initializeOwner() {}, invalidateResetDocuments() {}, currentOwner: () => "guest",
         changeOwner: async () => {}, drainData: async () => {},
       };

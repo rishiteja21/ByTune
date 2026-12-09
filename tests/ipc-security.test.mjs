@@ -28,7 +28,7 @@ async function harness({ legacyStores = false } = {}) {
       };
       if (name === "./pip") return { registerPipIpc() {}, isTrustedSender: e => e?.trusted === true };
       if (name === "./downloads") return { addDownloadListener() {}, defaultDownloadDir: async () => path.join(root, "downloads"), exportDownloadDir: () => path.join(root, "exports") };
-      if (name === "./sync") return { noteLocalWrite() {} };
+      if (name === "./sync") return { noteLocalWrite() {}, noteRead() {}, settleWrite: (_name, data) => data };
       if (name === "./stats") return { onStoreWrite() {}, HISTORY_STORE: "listening-history" };
       if (name === "./local-library") return {
         addLibraryFolders: (paths) => { calls.push(["addFolders", ...paths]); return Promise.resolve({ added: [], lib: { folders: [] } }); },
@@ -37,6 +37,7 @@ async function harness({ legacyStores = false } = {}) {
         serializeData: fn => Promise.resolve().then(fn),
         readForDocument: name => { calls.push(["read", name]); return null; },
         writeForDocument: async name => { calls.push(["write", name]); return true; },
+        isCurrentDocument: () => true,
       };
       if (name === "./music-service") return {
         localGainDb: (id) => { calls.push(["gain", id]); return -6.5; },
@@ -58,8 +59,13 @@ async function harness({ legacyStores = false } = {}) {
         publicPlaylist: (link) => { calls.push(["publicPlaylist", link]); return { name: "x", songs: [], total: 0 }; },
         matchSong: (song, prefer) => { calls.push(["match", JSON.parse(JSON.stringify(song)), prefer]); return null; },
       };
+      if (name === "./apple-music") return {
+        publicPlaylist: (link) => { calls.push(["applePlaylist", link]); return { name: "x", songs: [], total: 0 }; },
+        applePlaylist: (id) => { calls.push(["appleLibraryPlaylist", id]); return { name: "x", songs: [], total: 0 }; },
+      };
       if (name === "./rooms") return {
         onRoomChange() {},
+        forgetAccount() {},
         joinRoom: (code) => { calls.push(["join", code]); return {}; },
         updateRoom: (change) => { calls.push(["update", JSON.parse(JSON.stringify(change))]); return {}; },
         setHostOnly: (on) => { calls.push(["hostOnly", on]); return {}; },
@@ -198,6 +204,26 @@ test("spotify:publicPlaylist takes one short string; main checks it's a Spotify 
   await h.call("spotify:publicPlaylist", "https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M");
   assert.equal(h.calls.length, 1);
   await assert.rejects(h.invoke("spotify:publicPlaylist", "x", false), /Untrusted IPC sender/);
+});
+
+test("apple:publicPlaylist takes one short string; main checks it's an Apple Music link", async () => {
+  const h = await harness();
+  for (const link of [null, 42, {}, ["https://music.apple.com/us/playlist/x/pl.u-xlyNJ23upBeE6Z"], "h".repeat(501)]) {
+    await assert.rejects(h.call("apple:publicPlaylist", link), /isn't a link/);
+  }
+  await h.call("apple:publicPlaylist", "https://music.apple.com/us/playlist/x/pl.u-xlyNJ23upBeE6Z");
+  assert.deepEqual(h.calls, [["applePlaylist", "https://music.apple.com/us/playlist/x/pl.u-xlyNJ23upBeE6Z"]]);
+  await assert.rejects(h.invoke("apple:publicPlaylist", "x", false), /Untrusted IPC sender/);
+});
+
+test("apple:playlist takes only a library playlist id (p.…)", async () => {
+  const h = await harness();
+  for (const id of ["", "p.", "pl.u-xlyNJ23upBeE6Z", "p.../x", "p.a b", `p.${"a".repeat(65)}`, null, 42, {}, ["p.abc"]]) {
+    await assert.rejects(h.call("apple:playlist", id), /Not an Apple Music playlist/, JSON.stringify(id));
+  }
+  await h.call("apple:playlist", "p.V7VYlqXFvJXN3B");
+  assert.deepEqual(h.calls, [["appleLibraryPlaylist", "p.V7VYlqXFvJXN3B"]]);
+  await assert.rejects(h.invoke("apple:playlist", "p.V7VYlqXFvJXN3B", false), /Untrusted IPC sender/);
 });
 
 test("match:song passes on only a clean song: known fields, bounded text, a real length and Spotify id", async () => {

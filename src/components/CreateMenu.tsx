@@ -40,9 +40,9 @@ export function CreateMenu({ variant = "icon" }: { variant?: "icon" | "pill" }) 
   const importList = (): void => {
     useUI.getState().openDialog({
       title: "Import a playlist",
-      body: "Paste a Spotify playlist link, or songs one per line (Artist - Title). ByTune finds each song on YouTube Music before you save. Spotify links are read from Spotify's public page, which isn't an official feature and may stop working.",
+      body: "Paste a Spotify or Apple Music playlist link, or songs one per line (Artist - Title). ByTune finds each song on YouTube Music before you save. Links are read from Spotify's and Apple Music's public pages, which isn't an official feature and may stop working.",
       initialValue: "",
-      placeholder: "https://open.spotify.com/playlist/…\n\nor\n\nTame Impala - Loser\nColdplay - Yellow",
+      placeholder: "https://open.spotify.com/playlist/…\nhttps://music.apple.com/…/playlist/…\n\nor\n\nTame Impala - Loser\nColdplay - Yellow",
       multiline: true,
       confirmLabel: "Import",
       onConfirm: (value) => void importFromText(value),
@@ -53,7 +53,7 @@ export function CreateMenu({ variant = "icon" }: { variant?: "icon" | "pill" }) 
     { label: "Playlist", note: "Create a playlist with songs", icon: ListPlus, action: newPlaylist },
     // The new folder opens in the middle panel, ready to be filled.
     { label: "Folder", note: "Organize your playlists", icon: Folder, action: askForNewFolder },
-    { label: "Import from Spotify or a list", note: "Paste a playlist link or song names", icon: ClipboardList, action: importList },
+    { label: "Import from a link or a list", note: "Spotify or Apple Music link, or song names", icon: ClipboardList, action: importList },
     { label: "Import a file", note: ".csv, .txt, .m3u8 or ByTune .json", icon: FileUp, action: () => void importPlaylistFile() },
   ];
 

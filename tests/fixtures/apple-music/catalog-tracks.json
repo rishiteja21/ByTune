@@ -1,0 +1,54 @@
+{
+  "next": "/v1/catalog/us/playlists/pl.c125e4b2998a4015abbe6b9ae90d5479/tracks?l=en-US&offset=400",
+  "data": [
+    {
+      "id": "1377826892",
+      "type": "songs",
+      "href": "/v1/catalog/us/songs/1377826892?l=en-US",
+      "attributes": {
+        "name": "Sweet Child O' Mine",
+        "artistName": "Guns N' Roses",
+        "albumName": "Appetite For Destruction (Super Deluxe)",
+        "durationInMillis": 356067,
+        "artwork": {
+          "url": "https://is1-ssl.mzstatic.com/image/thumb/Music125/v4/56/47/b7/5647b700-6b9d-9e72-ec9f-51140b6d4492/00602567673781.rgb.jpg/{w}x{h}bb.jpg",
+          "width": 3000,
+          "height": 3000
+        }
+      }
+    },
+    {
+      "id": "1818469444",
+      "type": "songs",
+      "href": "/v1/catalog/us/songs/1818469444?l=en-US",
+      "attributes": {
+        "name": "Cover Me Up",
+        "artistName": "Morgan Wallen",
+        "albumName": "Dangerous: The Double Album (Bonus)",
+        "durationInMillis": 293707,
+        "artwork": {
+          "url": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/c7/e4/b5/c7e4b540-65fa-3673-25a0-b8749a600738/00602435791388_Cover.jpg/{w}x{h}bb.jpg",
+          "width": 1400,
+          "height": 1400
+        }
+      }
+    },
+    {
+      "id": "1560735548",
+      "type": "songs",
+      "href": "/v1/catalog/us/songs/1560735548?l=en-US",
+      "attributes": {
+        "name": "deja vu",
+        "artistName": "Olivia Rodrigo",
+        "albumName": "SOUR",
+        "durationInMillis": 215508,
+        "contentRating": "explicit",
+        "artwork": {
+          "url": "https://is1-ssl.mzstatic.com/image/thumb/Music125/v4/33/fd/32/33fd32b1-0e43-9b4a-8ed6-19643f23544e/21UMGIM26092.rgb.jpg/{w}x{h}bb.jpg",
+          "width": 3000,
+          "height": 3000
+        }
+      }
+    }
+  ]
+}

@@ -30,10 +30,13 @@ const { outputFiles } = await build({
     contents: [
       `export { SpotifyView } from "./src/views/SpotifyView";`,
       `export { MatchedPlaylistView } from "./src/views/MatchedPlaylistView";`,
+      `export { MySpaceView } from "./src/views/MySpaceView";`,
+      `export { AppleMusicView } from "./src/views/AppleMusicView";`,
       `export { useSpotify } from "./src/lib/spotify";`,
       `export { importFromText } from "./src/lib/importSongs";`,
       `export { useUI } from "./src/stores/ui";`,
       `export { usePlayer } from "./src/stores/player";`,
+      `export { useLibrary } from "./src/stores/library";`,
     ].join("\n"),
     resolveDir: fileURLToPath(new URL("..", import.meta.url)),
     loader: "tsx",
@@ -44,7 +47,7 @@ const { outputFiles } = await build({
 });
 const module = { exports: {} };
 new Function("require", "module", "exports", outputFiles[0].text)(require, module, module.exports);
-const { SpotifyView, MatchedPlaylistView, useSpotify, importFromText, useUI, usePlayer } = module.exports;
+const { SpotifyView, MatchedPlaylistView, MySpaceView, AppleMusicView, useSpotify, importFromText, useUI, usePlayer, useLibrary } = module.exports;
 
 globalThis.ResizeObserver = class {
   observe() {}
@@ -120,7 +123,8 @@ test("connected: Spotify's mark, the account and its playlists as stacks, Liked 
     assert.ok(hero.querySelector(".collection-hero-text svg"), "Spotify's own icon leads the header");
     assert.ok(hero.querySelector(".collection-light"), "with a light of its green");
     assert.match(hero.textContent, /Connected as Rishi/);
-    assert.match(hero.textContent, /2 playlists and your Liked Songs/);
+    assert.match(hero.textContent, /3 playlists in your account/);
+    assert.ok(h.$$(".collection-hero button").some((b) => b.textContent === "Add playlist"), "a playlist link can be added as well");
     const tiles = h.$$(".cover-wall-tile").map((t) => t.style.backgroundImage);
     assert.ok(tiles.some((b) => b.includes("hindi")) && tiles.some((b) => b.includes("suii")), "the wall is the playlists' covers");
 
@@ -150,12 +154,13 @@ test("connected: Spotify's mark, the account and its playlists as stacks, Liked 
   }
 });
 
-test("not connected: the page offers to connect, with nothing else on it", async () => {
+test("not connected: the page offers to connect, or to add a playlist by its link", async () => {
   const h = await mount(React.createElement(SpotifyView), { status: { connected: false }, playlists: [] });
   try {
     assert.equal(h.$("h1").textContent, "Spotify");
     assert.match(h.$(".collection-hero").textContent, /Not connected/);
     assert.ok(h.$$(".collection-hero button").some((b) => b.textContent === "Connect Spotify"));
+    assert.ok(h.$$(".collection-hero button").some((b) => b.textContent === "Add playlist"));
     assert.equal(h.$$(".stack-card").length, 0);
   } finally {
     await h.close();
@@ -184,6 +189,7 @@ test("a Spotify playlist: its name before its songs, then their covers, lit rows
     await settle();
     assert.match(hero.textContent, /3 songs · By you/);
     assert.match(hero.textContent, /2 of 3 songs found on YouTube Music\. 1 isn't there\./);
+    assert.equal(useUI.getState().dialog, null, "the account's own playlists are only looked at: no asking to keep them");
     assert.ok(h.$$(".cover-wall-tile").some((t) => t.style.backgroundImage.includes("song2")), "the songs' covers fill the wall");
 
     const rows = h.$$(".tl-row");
@@ -217,6 +223,116 @@ test("an imported list keeps its own look: no Spotify mark or light", async () =
     assert.ok(!hero.querySelector(".collection-hero-text > div > svg[style]"), "no Spotify mark");
     assert.equal(h.$$(".tl-row").length, 2);
   } finally {
+    useUI.setState({ dialog: null });
     await h.close();
+  }
+});
+
+test("an import asks once, when every song is checked, to join the library; Add keeps it under the name given", async () => {
+  await importFromText("Artist A - Song A\nArtist B - Song B\nArtist C - Nowhere", "Road trip");
+  const id = useUI.getState().view.param;
+  const matchSong = async (s) => (s.title === "Nowhere" ? null : { id: `yt-${s.title}`, title: s.title, artist: s.artist, duration: 180, thumb: "" });
+  let h = await mount(React.createElement(MatchedPlaylistView, { spotifyId: null, importId: id }), { bridge: { matchSong } });
+  try {
+    await settle();
+    await settle();
+    const ask = useUI.getState().dialog;
+    assert.equal(ask?.title, "Add this playlist to your library?");
+    assert.equal(ask.body, "2 of 3 songs were found on YouTube Music. The one that wasn't stays listed on it, to find by hand.");
+    assert.deepEqual([ask.initialValue, ask.confirmLabel, ask.cancelLabel], ["Road trip", "Add to library", "Not now"]);
+    await act(async () => ask.onConfirm("  Road trip 2  "));
+    const kept = useLibrary.getState().playlists.find((p) => p.name === "Road trip 2");
+    assert.ok(kept, "kept under the name given");
+    assert.deepEqual(kept.tracks.map((t) => t.id), ["yt-Song A", "yt-Song B"]);
+    assert.deepEqual(kept.missing, [{ title: "Nowhere", artist: "Artist C" }], "what wasn't found stays listed");
+    assert.deepEqual([useUI.getState().view.name, useUI.getState().view.param], ["playlist", kept.id]);
+  } finally {
+    useUI.setState({ dialog: null });
+    await h.close();
+  }
+  // Back on the same import later: it has asked already.
+  h = await mount(React.createElement(MatchedPlaylistView, { spotifyId: null, importId: id }), { bridge: { matchSong } });
+  try {
+    await settle();
+    await settle();
+    assert.equal(useUI.getState().dialog, null);
+  } finally {
+    await h.close();
+  }
+});
+
+test("a playlist added by its link keeps which app, and which link, it came from", async () => {
+  const link = "https://music.apple.com/us/playlist/todays-hits/pl.f4d106fed2bd41149aaacabb233eb5eb";
+  globalThis.window.bytune = { ...globalThis.bytune, applePublicPlaylist: async () => ({ name: "Today's Hits", songs: [song(1), song(2)], total: 2 }) };
+  await importFromText(link);
+  const id = useUI.getState().view.param;
+  const h = await mount(React.createElement(MatchedPlaylistView, { spotifyId: null, importId: id }), { bridge: { matchSong: async (s) => track(Number(s.title.slice(5))) } });
+  try {
+    assert.match(h.$(".collection-hero").textContent, /Apple Music playlist/);
+    await settle();
+    await settle();
+    await act(async () => useUI.getState().dialog.onConfirm("Today's Hits"));
+    const kept = useLibrary.getState().playlists.find((p) => p.name === "Today's Hits");
+    assert.deepEqual(kept.from, { app: "apple", link }, "My Space lists it under Apple Music");
+  } finally {
+    useUI.setState({ dialog: null });
+    useLibrary.setState({ playlists: [] });
+    await h.close();
+  }
+});
+
+const BROUGHT_IN = [
+  { id: "s1", name: "From Spotify", tracks: [], createdAt: 1, from: { app: "spotify", link: "https://open.spotify.com/playlist/37i9dQZF1DX0XUfTFmNBRM" } },
+  { id: "a1", name: "From Apple", tracks: [], createdAt: 1, from: { app: "apple" } },
+  { id: "a2", name: "Also Apple", tracks: [], createdAt: 1, from: { app: "apple", link: "https://music.apple.com/us/playlist/x/pl.u-abcdefgh" } },
+  { id: "own", name: "Mine", tracks: [], createdAt: 1 },
+];
+
+test("My Space: Spotify and Apple Music as stacks led by their own marks, Spotify saying how it's connected, each what it brought in", async () => {
+  useLibrary.setState({ playlists: BROUGHT_IN });
+  const h = await mount(React.createElement(MySpaceView), { bridge: { appleStatus: async () => ({ connected: false }) } });
+  try {
+    assert.equal(h.$("h1").textContent, "My Space");
+    assert.match(h.$(".collection-hero").textContent, /3 playlists in your library/);
+    const stacks = h.$$(".stack-card");
+    assert.deepEqual(stacks.map((s) => s.querySelector(".stack-open").getAttribute("aria-label")), ["Open Spotify", "Open Apple Music"]);
+    assert.deepEqual(stacks.map((s) => s.querySelector("span.block").textContent), ["Connected · 1 playlist", "2 playlists"], "Apple Music has no Connect in this version");
+    for (const s of stacks) assert.match(s.querySelector(".stack-sleeve").style.backgroundImage, /data:image\/svg\+xml/, "each app leads with its own mark");
+    await h.press(stacks[1].querySelector(".stack-open"));
+    assert.equal(useUI.getState().view.name, "apple");
+  } finally {
+    useLibrary.setState({ playlists: [] });
+    await h.close();
+  }
+});
+
+test("an app's page lists the playlists brought into the library from it, and only those", async () => {
+  useLibrary.setState({ playlists: BROUGHT_IN });
+  const h = await mount(React.createElement(SpotifyView), { status: { connected: false }, playlists: [] });
+  try {
+    assert.deepEqual(h.$$(".stack-card").map((s) => s.querySelector(".stack-open").getAttribute("aria-label")), ["Open From Spotify"]);
+    assert.match(h.$(".collection-hero").textContent, /1 playlist in your library/);
+  } finally {
+    useLibrary.setState({ playlists: [] });
+    await h.close();
+  }
+});
+
+test("Apple Music without Connect: Add playlist leads, no Connect button or paid-plan note, with or without playlists added", async () => {
+  for (const playlists of [[], BROUGHT_IN]) {
+    useLibrary.setState({ playlists });
+    const h = await mount(React.createElement(AppleMusicView), { bridge: { appleStatus: async () => ({ connected: false }) } });
+    try {
+      const hero = h.$(".collection-hero");
+      assert.equal(hero.querySelector("h1").textContent, "Apple Music");
+      assert.doesNotMatch(hero.textContent, /paid Apple Music plan/);
+      assert.match(hero.textContent, playlists.length ? /2 playlists in your library/ : /Add a shared Apple Music playlist with its link/);
+      const buttons = h.$$(".collection-hero button").map((b) => b.textContent);
+      assert.ok(!buttons.some((t) => /Connect/.test(t)), "no Connect Apple Music");
+      assert.equal(buttons[0], "Add playlist");
+    } finally {
+      useLibrary.setState({ playlists: [] });
+      await h.close();
+    }
   }
 });

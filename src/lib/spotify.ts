@@ -7,9 +7,12 @@ import { hasBridge, requireBridge } from "./bridge";
 import { useUI } from "../stores/ui";
 import type { SpotifyPlaylistInfo, SpotifyStatus } from "../types";
 
-/** An IPC error's own message, without Electron's "Error invoking remote method" prefix. */
+/**
+ * An IPC error's own message, without Electron's "Error invoking remote method" prefix or the error's
+ * class name in front of it (Electron writes "GoogleAuthError: …" for an error with its own name).
+ */
 export function ipcMessage(err: unknown, fallback: string): string {
-  const text = err instanceof Error ? err.message.replace(/^Error invoking remote method '[^']+': (?:Error: )?/, "") : "";
+  const text = err instanceof Error ? err.message.replace(/^Error invoking remote method '[^']+': /, "").replace(/^[A-Za-z]*Error: /, "").trim() : "";
   return text || fallback;
 }
 

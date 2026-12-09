@@ -31,6 +31,14 @@ export interface Playlist {
       songs' covers. The playlist's picture in the sidebar, Library and folders (lib/collection
       playlistThumb); its own page's wall stays its songs' covers. */
   cover?: string;
+  /** the Spotify or Apple Music playlist it was brought in from: My Space lists it under that app */
+  from?: PlaylistFrom;
+}
+
+/** Where a playlist came from: a Spotify or Apple Music playlist, by its link when it has one. */
+export interface PlaylistFrom {
+  app: "spotify" | "apple";
+  link?: string;
 }
 
 /** A song an import couldn't find, as its source named it. */
@@ -104,7 +112,7 @@ interface LibraryState {
   setLibraryOrder(keys: string[]): void;
   createPlaylist(name: string): Playlist;
   /** A new playlist holding imported songs — never overwrites an existing one. */
-  importPlaylist(name: string, tracks: Track[], folderId?: string, missing?: MissingSong[]): Playlist;
+  importPlaylist(name: string, tracks: Track[], folderId?: string, missing?: MissingSong[], from?: PlaylistFrom): Playlist;
   /** one song off the playlist's not-found list (found or skipped), or the whole list without an index */
   dropMissing(playlistId: string, index?: number): void;
   /** the playlist's own cover, or null for its songs' covers again; syncs like its name */
@@ -199,7 +207,7 @@ export const useLibrary = create<LibraryState>()(
         return playlist;
       },
 
-      importPlaylist(name, tracks, folderId, missing) {
+      importPlaylist(name, tracks, folderId, missing, from) {
         // Always a NEW playlist: an import named like one of the listener's
         // own playlists used to replace that playlist's songs. A clash gets a
         // number instead, and every song is stamped so merges keep it.
@@ -217,6 +225,7 @@ export const useLibrary = create<LibraryState>()(
           id: uid(), name: unique, tracks: list, createdAt: now, orderedAt: now,
           ...(folderId ? { folderId } : {}),
           ...(notFound.length ? { missing: notFound } : {}),
+          ...(from ? { from } : {}),
         };
         withChanges(set, get, { playlists: [playlist, ...get().playlists] }, [
           { kind: "add", group: "playlists", id: playlist.id },

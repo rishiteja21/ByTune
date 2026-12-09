@@ -5,7 +5,7 @@
  * as lit rows. Each row shows the song as its source lists it until a YouTube Music match is found, then
  * plays that; a song YouTube Music doesn't have stays listed, dimmed. Save keeps the matched songs as a
  * ByTune playlist. One of the connected account's playlists is named from the library at once and fills
- * in as Spotify answers; an import (a Spotify link, a CSV, a pasted list) is here already.
+ * in as Spotify answers; an import (a Spotify or Apple Music link, a CSV, a pasted list) is here already.
  */
 import { useEffect, useState } from "react";
 import { Download, ExternalLink, Heart, ListMusic, ListPlus, MoreHorizontal, Play, Plus, RotateCw, Shuffle } from "lucide-react";
@@ -14,17 +14,20 @@ import { CollectionHero, HERO_PLAY } from "../components/CollectionHero";
 import { HERO_PILL, HERO_ROUND } from "../components/PlaylistHero";
 import { PlayingLight, useRowLight } from "../components/RowLight";
 import { SPOTIFY_GREEN, SpotifyIcon } from "../components/SpotifyIcon";
+import { APPLE_MUSIC_RED, AppleMusicIcon } from "../components/AppleMusicIcon";
 import { DownloadBadge } from "../components/TrackList";
 import { FitText } from "../components/FitText";
 import { requireBridge } from "../lib/bridge";
 import { useDrag } from "../lib/dnd";
 import { downloadAll } from "../lib/downloads";
 import { fmtTime, plural, shortTitle } from "../lib/format";
-import { pendingImport } from "../lib/importSongs";
+import { pendingImport, type ImportSource, type PendingImport } from "../lib/importSongs";
 import { ipcMessage, spotifyUrl, useSpotify } from "../lib/spotify";
+import { appleMusicUrl, useAppleMusic } from "../lib/appleMusic";
 import { trackMenuItems } from "../lib/trackActions";
 import { useSongMatches, type MatchState } from "../lib/useSongMatches";
-import { useLibrary } from "../stores/library";
+import { useLibrary, type PlaylistFrom } from "../stores/library";
+import { toggleLikeSong } from "../lib/devicePlaylists";
 import { usePlayer } from "../stores/player";
 import { useSettings } from "../stores/settings";
 import { useUI } from "../stores/ui";
@@ -54,7 +57,6 @@ function MatchRow({
   const currentId = usePlayer((s) => s.queue[s.index]?.id ?? null);
   const playing = usePlayer((s) => s.playing);
   const liked = useLibrary((s) => !!track && s.liked.some((t) => t.id === track.id));
-  const toggleLike = useLibrary((s) => s.toggleLike);
   // An unmatched row has nothing to drag: its props are never spread.
   const drag = useDrag({ track: track ?? NO_TRACK });
   const current = !!track && currentId === track.id;
@@ -117,7 +119,7 @@ function MatchRow({
             <button
               onClick={(e) => {
                 e.stopPropagation();
-                toggleLike(track);
+                toggleLikeSong(track);
               }}
               title={liked ? "Remove from Liked" : "Add to Liked"}
               aria-label={liked ? "Remove from Liked" : "Add to Liked"}
@@ -149,13 +151,48 @@ function MatchRow({
   );
 }
 
-/** spotifyId: a connected account's playlist; otherwise importId names the import being shown. */
-export function MatchedPlaylistView({ spotifyId, importId = "" }: { spotifyId: string | null; importId?: string }) {
+/**
+ * Saves the matched songs as a library playlist and opens it; songs not found (or not checked) stay listed
+ * on it, to find by hand. One from Spotify or Apple Music keeps where it came from, for My Space.
+ */
+function keepImport(playlist: ImportedPlaylist, states: MatchState[], name = playlist.name, from?: PlaylistFrom): void {
+  const matched = playlist.songs.flatMap((_, i) => {
+    const s = states[i];
+    return s?.state === "matched" ? [s.track] : [];
+  });
+  const notFound = playlist.songs
+    .filter((_, i) => states[i]?.state === "missing" || states[i]?.state === "failed")
+    .map((s) => ({ title: s.title, artist: s.artist }));
+  const p = useLibrary.getState().importPlaylist(name, matched, undefined, notFound, from);
+  const left = p.missing?.length ?? 0;
+  useUI.getState().toast(`Saved “${p.name}” to your library${left ? `. ${plural(left, "song", "songs")} to find by hand` : ""}`, "success");
+  useUI.getState().navigate({ name: "playlist", param: p.id });
+}
+
+/** Imports already asked about this session: going Back to one doesn't ask again. */
+const askedToKeep = new Set<string>();
+
+/**
+ * spotifyId / appleId: one of a connected account's playlists (Spotify's, or Apple Music's library);
+ * otherwise importId names the import being shown.
+ */
+export function MatchedPlaylistView({
+  spotifyId,
+  appleId = null,
+  importId = "",
+}: {
+  spotifyId: string | null;
+  appleId?: string | null;
+  importId?: string;
+}) {
   const prefer = useSettings((s) => s.matchLanguage);
-  // What the library already knows of the account's playlist: its name and owner show at once.
-  const known = useSpotify((s) => (spotifyId === null ? undefined : s.playlists.find((p) => p.id === spotifyId)));
+  const isImport = spotifyId === null && appleId === null;
+  // What the app already knows of the account's playlist: its name and owner show at once.
+  const knownSpotify = useSpotify((s) => (spotifyId === null ? undefined : s.playlists.find((p) => p.id === spotifyId)));
+  const knownApple = useAppleMusic((s) => (appleId === null ? undefined : s.playlists.find((p) => p.id === appleId)));
+  const known = knownSpotify ?? knownApple;
   const account = useSpotify((s) => s.status.name);
-  const [playlist, setPlaylist] = useState<(ImportedPlaylist & { fromSpotify: boolean }) | null>(null);
+  const [playlist, setPlaylist] = useState<PendingImport | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [reload, setReload] = useState(0);
   const [attempt, setAttempt] = useState(0);
@@ -164,42 +201,68 @@ export function MatchedPlaylistView({ spotifyId, importId = "" }: { spotifyId: s
   useEffect(() => {
     let live = true;
     setError(null);
-    if (spotifyId === null) {
+    if (isImport) {
       setPlaylist(pendingImport(importId));
       return;
     }
     setPlaylist(null);
-    requireBridge()
-      .spotifyPlaylist(spotifyId)
-      .then(
-        (p) => live && setPlaylist({ ...p, fromSpotify: true }),
-        (err: unknown) => live && setError(ipcMessage(err, "Couldn't load this playlist."))
-      );
+    const bridge = requireBridge();
+    (appleId !== null ? bridge.applePlaylist(appleId) : bridge.spotifyPlaylist(spotifyId ?? "")).then(
+      (p) => live && setPlaylist({ ...p, source: appleId !== null ? "apple" : "spotify" }),
+      (err: unknown) => live && setError(ipcMessage(err, "Couldn't load this playlist."))
+    );
     return () => {
       live = false;
     };
-  }, [spotifyId, importId, reload]);
+  }, [isImport, spotifyId, appleId, importId, reload]);
 
   const states = useSongMatches(playlist?.songs ?? null, prefer, attempt);
+
+  // Where a saved copy came from, for My Space: the app, and the playlist's link where there is one.
+  const link = playlist?.link ?? (spotifyId && spotifyId !== "liked" ? spotifyUrl(spotifyId) : undefined);
+  const from: PlaylistFrom | undefined = !playlist || playlist.source === "list" ? undefined : { app: playlist.source, ...(link ? { link } : {}) };
+
+  // An import isn't kept until it's saved, so once every song is checked it asks, once. The connected
+  // accounts' own playlists don't ask: those are only being looked at.
+  const checked = !!playlist && playlist.songs.every((_, i) => !!states[i] && states[i].state !== "matching");
+  useEffect(() => {
+    if (!isImport || !playlist || !checked || askedToKeep.has(importId)) return;
+    const found = playlist.songs.filter((_, i) => states[i]?.state === "matched").length;
+    if (!found) return;
+    askedToKeep.add(importId);
+    const rest = playlist.songs.length - found;
+    useUI.getState().openDialog({
+      title: "Add this playlist to your library?",
+      body: `${found} of ${playlist.songs.length} songs were found on YouTube Music.${
+        rest ? ` ${rest === 1 ? "The one that wasn't stays" : `The ${rest} that weren't stay`} listed on it, to find by hand.` : ""
+      }`,
+      initialValue: playlist.name,
+      confirmLabel: "Add to library",
+      cancelLabel: "Not now",
+      onConfirm: (name) => keepImport(playlist, states, name.trim() || playlist.name, from),
+    });
+  }, [isImport, importId, playlist, checked, states, from]);
 
   if (error) {
     return <ErrorState title="Couldn't load this playlist" body={error} onRetry={() => setReload((n) => n + 1)} className="pt-10" />;
   }
-  if (spotifyId === null && !playlist) {
+  if (isImport && !playlist) {
     return (
       <ErrorState
         title="Nothing to import"
-        body="Import a playlist from the + in Your Library: a Spotify link, a CSV file, or a list of songs."
+        body="Import a playlist from the + in Your Library: a Spotify or Apple Music link, a CSV file, or a list of songs."
         className="pt-10"
       />
     );
   }
 
-  // Only the account's own playlists load here, so a page still loading is a Spotify one.
+  // Only the accounts' own playlists load here, so a page still loading is one of theirs.
   const loading = !playlist;
-  const fromSpotify = playlist ? playlist.fromSpotify : true;
+  const source: ImportSource = playlist ? playlist.source : appleId !== null ? "apple" : "spotify";
+  const fromSpotify = source === "spotify";
+  const fromApple = source === "apple";
   const songs = playlist?.songs ?? [];
-  const name = playlist?.name ?? known?.name ?? (spotifyId === "liked" ? "Liked Songs" : "Spotify playlist");
+  const name = playlist?.name ?? known?.name ?? (fromApple ? "Apple Music playlist" : spotifyId === "liked" ? "Liked Songs" : "Spotify playlist");
   const owner = playlist?.owner ?? known?.owner;
   const matched: Track[] = [];
   const position: number[] = [];
@@ -222,13 +285,7 @@ export function MatchedPlaylistView({ spotifyId, importId = "" }: { spotifyId: s
     usePlayer.getState().playQueue(matched, shuffle ? Math.floor(Math.random() * matched.length) : 0);
   };
   const save = (): void => {
-    if (!playlist) return;
-    // The songs not found (or not checked) stay listed on the saved playlist, to find by hand.
-    const notFound = songs.filter((_, i) => states[i]?.state === "missing" || states[i]?.state === "failed").map((s) => ({ title: s.title, artist: s.artist }));
-    const p = useLibrary.getState().importPlaylist(playlist.name, matched, undefined, notFound);
-    const left = p.missing?.length ?? 0;
-    useUI.getState().toast(`Saved “${p.name}” to your library${left ? `. ${plural(left, "song", "songs")} to find by hand` : ""}`, "success");
-    useUI.getState().navigate({ name: "playlist", param: p.id });
+    if (playlist) keepImport(playlist, states, playlist.name, from);
   };
   const openMenu = (x: number, y: number): void =>
     useUI.getState().openContextMenu(x, y, [
@@ -242,13 +299,14 @@ export function MatchedPlaylistView({ spotifyId, importId = "" }: { spotifyId: s
         },
       },
       { label: "Download all", icon: Download, disabled: !matched.length, action: () => downloadAll(matched, "this playlist") },
-      ...(spotifyId
+      ...(spotifyId || appleId || link
         ? [
             {
-              label: "Open in Spotify",
+              label: fromApple ? "Open in Apple Music" : "Open in Spotify",
               icon: ExternalLink,
               separatorBefore: true,
-              action: () => void window.open(spotifyUrl(spotifyId), "_blank", "noopener"),
+              action: () =>
+                void window.open(appleId ? appleMusicUrl(appleId) : spotifyId ? spotifyUrl(spotifyId) : (link ?? ""), "_blank", "noopener"),
             },
           ]
         : []),
@@ -269,16 +327,16 @@ export function MatchedPlaylistView({ spotifyId, importId = "" }: { spotifyId: s
   return (
     <div className="pb-14">
       <CollectionHero
-        icon={fromSpotify ? undefined : ListMusic}
-        mark={fromSpotify ? <SpotifyIcon className="w-6 h-6 shrink-0" /> : undefined}
-        light={fromSpotify ? SPOTIFY_GREEN : undefined}
-        kind={!fromSpotify ? "Imported list" : spotifyId === "liked" ? "Liked on Spotify" : "Spotify playlist"}
+        icon={fromSpotify || fromApple ? undefined : ListMusic}
+        mark={fromSpotify ? <SpotifyIcon className="w-6 h-6 shrink-0" /> : fromApple ? <AppleMusicIcon className="w-6 h-6 shrink-0" /> : undefined}
+        light={fromSpotify ? SPOTIFY_GREEN : fromApple ? APPLE_MUSIC_RED : undefined}
+        kind={fromApple ? "Apple Music playlist" : !fromSpotify ? "Imported list" : spotifyId === "liked" ? "Liked on Spotify" : "Spotify playlist"}
         title={name}
         covers={covers}
         facts={
           <>
             {loading
-              ? "Reading the playlist from Spotify"
+              ? `Reading the playlist from ${fromApple ? "Apple Music" : "Spotify"}`
               : [plural(songs.length, "song", "songs"), owner ? (fromSpotify && owner === account ? "By you" : `By ${owner}`) : null]
                   .filter(Boolean)
                   .join(" · ")}
@@ -336,6 +394,7 @@ export function MatchedPlaylistView({ spotifyId, importId = "" }: { spotifyId: s
         <p className="px-3 pt-6 text-[12px] text-ink-faint leading-relaxed max-w-2xl">
           {prefer ? `Prefers ${LANGUAGE_LABEL[prefer] ?? prefer} versions of a song where YouTube Music has several (Settings › Connected services). ` : ""}
           {fromSpotify ? "Read from Spotify's own pages. That isn't an official Spotify feature, so it may stop working." : ""}
+          {source === "apple" ? "Read from Apple Music's public pages. That isn't an official Apple Music feature, so it may stop working." : ""}
         </p>
       </div>
     </div>

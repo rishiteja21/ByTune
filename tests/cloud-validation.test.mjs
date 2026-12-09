@@ -71,7 +71,12 @@ for (const method of ["syncNow", "restoreNow"]) {
           { id: "no-thumb", title: "Song", artist: "Artist", duration: 180 },
         ],
         history: [track("dup"), track("dup"), null],
-        playlists: [{ id: "ok", name: "P", createdAt: 1, tracks: [{ id: "t", title: "S", artist: "A", thumb: "", duration: 1 }] }],
+        playlists: [
+          { id: "ok", name: "P", createdAt: 1, tracks: [{ id: "t", title: "S", artist: "A", thumb: "", duration: 1 }] },
+          { id: "apple", name: "A", createdAt: 1, tracks: [], from: { app: "apple", link: "https://music.apple.com/us/playlist/x/pl.u-abcdefgh" } },
+          { id: "planted", name: "B", createdAt: 1, tracks: [], from: { app: "spotify", link: "javascript:alert(1)" } },
+          { id: "odd", name: "C", createdAt: 1, tracks: [], from: { app: "tidal" } },
+        ],
         downloads: { planted: { path: "C:\\evil" } },
         pinnedSingles: { liked: true, local: "yes" },
         libraryOrder: ["playlist:ok", 42, "", "x".repeat(201), { key: "folder:f" }, "single:local"],
@@ -84,8 +89,13 @@ for (const method of ["syncNow", "restoreNow"]) {
     assert.ok(write, "the row must still be restored");
     assert.deepEqual(plain(write[1].state.liked.map(t => t.id)), ["good"]);
     assert.deepEqual(plain(write[1].state.history.map(t => t.id)), ["dup"]);
-    assert.equal(plain(write[1].state.playlists).length, 1);
+    assert.equal(plain(write[1].state.playlists).length, 4);
     assert.equal(plain(write[1].state.playlists[0].tracks).length, 1);
+    // My Space's "brought in from": a known app with an https link stays; anything else is dropped, never the playlist.
+    const from = Object.fromEntries(plain(write[1].state.playlists).map((p) => [p.id, p.from]));
+    assert.deepEqual(from.apple, { app: "apple", link: "https://music.apple.com/us/playlist/x/pl.u-abcdefgh" });
+    assert.equal(from.planted, undefined);
+    assert.equal(from.odd, undefined);
     // restoreNow re-attaches the (empty) local device registry; syncNow leaves
     // the field absent. Either way nothing of the planted copy may survive.
     assert.equal(Object.keys(write[1].state.downloads ?? {}).length, 0, "device-owned registry must never arrive");

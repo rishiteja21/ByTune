@@ -1,5 +1,5 @@
 /**
- * Importing a playlist from outside ByTune: a Spotify link, a CSV export (Exportify, TuneMyMusic
+ * Importing a playlist from outside ByTune: a Spotify or Apple Music link, a CSV export (Exportify, TuneMyMusic
  * and the like), or songs pasted one per line ("Artist - Title"). The songs open on the import
  * page, which matches each to YouTube Music (useSongMatches) before anything is saved.
  */
@@ -102,30 +102,37 @@ function clock(v: string | undefined): number {
 
 const SPOTIFY_LINK = /^(?:https?:\/\/(?:open\.spotify\.com|spotify\.link)\/\S+|spotify:(?:user:\S+:)?playlist:\S+)$/i;
 export const isSpotifyLink = (text: string): boolean => SPOTIFY_LINK.test(text.trim());
+const APPLE_MUSIC_LINK = /^https?:\/\/(?:embed\.)?music\.apple\.com\/\S+$/i;
+export const isAppleMusicLink = (text: string): boolean => APPLE_MUSIC_LINK.test(text.trim());
 
-type PendingImport = ImportedPlaylist & { fromSpotify: boolean };
+/** Where an import's songs came from: a Spotify or Apple Music playlist, or a list (pasted, or a file). */
+export type ImportSource = "spotify" | "apple" | "list";
+/** An import on its way into the library; `link` is the playlist link it was read from, if any. */
+export type PendingImport = ImportedPlaylist & { source: ImportSource; link?: string };
 /** Each import opens its own page (route param = its id), kept for the session so Back returns to it. */
 const imports = new Map<string, PendingImport>();
 let lastImport = 0;
 export const pendingImport = (id: string): PendingImport | null => imports.get(id) ?? null;
 
-function open(playlist: ImportedPlaylist, fromSpotify: boolean): void {
+function open(playlist: ImportedPlaylist, source: ImportSource, link?: string): void {
   const id = String(++lastImport);
-  imports.set(id, { ...playlist, fromSpotify });
+  imports.set(id, { ...playlist, source, ...(link ? { link } : {}) });
   // shortcut: the 10 newest imports stay reachable by Back; older pages say "Nothing to import".
   for (const old of [...imports.keys()].slice(0, -10)) imports.delete(old);
   useUI.getState().navigate({ name: "import", param: id });
 }
 
-/** What the import dialog was given: a Spotify link, or a list of songs. */
+/** What the import dialog was given: a Spotify or Apple Music link, or a list of songs. */
 export async function importFromText(text: string, name = "Imported playlist"): Promise<void> {
   const ui = useUI.getState();
   const input = text.trim();
   if (!input) return;
-  if (isSpotifyLink(input)) {
-    ui.toast("Reading the Spotify playlist…");
+  const link = isSpotifyLink(input) ? "spotify" : isAppleMusicLink(input) ? "apple" : null;
+  if (link) {
+    ui.toast(`Reading the ${link === "spotify" ? "Spotify" : "Apple Music"} playlist…`);
     try {
-      open(await requireBridge().spotifyPublicPlaylist(input), true);
+      const bridge = requireBridge();
+      open(await (link === "spotify" ? bridge.spotifyPublicPlaylist(input) : bridge.applePublicPlaylist(input)), link, input);
     } catch (err) {
       ui.toast(ipcMessage(err, "Couldn't read that playlist."), "error");
     }
@@ -133,8 +140,42 @@ export async function importFromText(text: string, name = "Imported playlist"): 
   }
   const songs = parseSongList(input);
   if (!songs.length) {
-    ui.toast("No songs found. Paste a Spotify playlist link, or one song per line (Artist - Title).", "error");
+    ui.toast("No songs found. Paste a Spotify or Apple Music playlist link, or one song per line (Artist - Title).", "error");
     return;
   }
-  open({ name, songs, total: songs.length }, false);
+  open({ name, songs, total: songs.length }, "list");
+}
+
+export const APP_NAME = { spotify: "Spotify", apple: "Apple Music" } as const;
+/** "a Spotify …", "an Apple Music …" */
+export const aApp = (app: "spotify" | "apple"): string => `${app === "apple" ? "an" : "a"} ${APP_NAME[app]}`;
+
+/**
+ * My Space's Add playlist: a playlist link, read like any link and kept under its app once added. On an
+ * app's own page it takes that app's links; on My Space itself, either app's.
+ */
+export function askForPlaylistLink(app?: "spotify" | "apple"): void {
+  const ui = useUI.getState();
+  const what = app ? aApp(app) : "a Spotify or Apple Music";
+  ui.openDialog({
+    title: app ? `Add ${aApp(app)} playlist` : "Add a playlist",
+    body: `Paste ${what} playlist link. ByTune finds its songs on YouTube Music, then asks to add it to your library.`,
+    initialValue: "",
+    placeholder:
+      app === "spotify"
+        ? "https://open.spotify.com/playlist/…"
+        : app === "apple"
+          ? "https://music.apple.com/…/playlist/…"
+          : "https://open.spotify.com/playlist/… or https://music.apple.com/…/playlist/…",
+    confirmLabel: "Add",
+    onConfirm: (value) => {
+      const text = value.trim();
+      const ok = app === "spotify" ? isSpotifyLink(text) : app === "apple" ? isAppleMusicLink(text) : isSpotifyLink(text) || isAppleMusicLink(text);
+      if (!ok) {
+        if (text) ui.toast(`That isn't ${what} playlist link.`, "error");
+        return;
+      }
+      void importFromText(text);
+    },
+  });
 }

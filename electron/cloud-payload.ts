@@ -12,6 +12,12 @@ const object = (v: unknown): v is Record<string, any> => v !== null && typeof v 
 const text = (v: unknown): v is string => typeof v === "string" && v.length <= 16_384;
 const id = (v: unknown): v is string => text(v) && v.length > 0 && v.length <= 1024 && !forbidden.has(v);
 const timestamp = (v: unknown): boolean => typeof v === "number" && Number.isSafeInteger(v) && v >= 0;
+/** A playlist's `from`: { app: "spotify" | "apple", link?: an https address }, nothing else in it. */
+const fromOk = (v: unknown): boolean =>
+  object(v) &&
+  (v.app === "spotify" || v.app === "apple") &&
+  (v.link === undefined || (typeof v.link === "string" && v.link.length <= 500 && /^https:\/\/[^\s]+$/.test(v.link))) &&
+  Object.keys(v).every((k) => k === "app" || k === "link");
 
 function boundedJson(value: unknown): void {
   let nodes = 0;
@@ -122,6 +128,8 @@ export function validateCloudPayload(name: string, payload: unknown): boolean {
         if (!text(p.name) || !timestamp(p.createdAt) || !Array.isArray(p.tracks)) return false;
         stripUnsafeThumbs(p.tracks);
         if (p.orderedAt !== undefined && !timestamp(p.orderedAt)) delete p.orderedAt;
+        // Where it was brought in from (My Space): an app ByTune knows, and only an https link.
+        if (p.from !== undefined && !fromOk(p.from)) delete p.from;
         const tracks = cleanRecords(p.tracks, trackOk);
         if (tracks === undefined) return false;
         p.tracks = tracks;

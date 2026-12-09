@@ -464,10 +464,15 @@ async function forgetSessions(everyone: boolean): Promise<void> {
 
 /** A guest who creates an account brings their Spotify along, as they bring their library. */
 export async function moveGuestSpotify(owner: string): Promise<void> {
-  const guest = account("guest");
-  if (!guest.cookie || account(owner).cookie) return;
-  await saveAccount(guest, owner);
-  await saveAccount(null, "guest");
+  await moveSpotify("guest", owner);
+}
+
+/** A connected Spotify goes along with a library that changes owner (a guest's, or a move to Drive). */
+export async function moveSpotify(from: string, to: string): Promise<void> {
+  const kept = account(from);
+  if (from === to || !kept.cookie || account(to).cookie) return;
+  await saveAccount(kept, to);
+  await saveAccount(null, from);
 }
 
 /* ---------------- matching to YouTube Music ---------------- */
