@@ -1,12 +1,13 @@
 /**
- * The one table of audio files ByTune plays (electron/audio-types.ts), and the two lists that must
- * repeat it outside the code: macOS's document types in package.json and the Windows installer's
- * "Open with" entries in build/installer.nsh.
+ * The one table of audio files ByTune plays (electron/audio-types.ts), and the lists that must
+ * repeat it outside the code: macOS's document types in package.json, the Windows installer's
+ * "Open with" entries in build/installer.nsh and the Linux packages' MIME types. Also which launch
+ * arguments are files to open.
  */
 import test from "node:test";
 import assert from "node:assert/strict";
 import * as fs from "node:fs";
-import { PLAYABLE_AUDIO, audioMime, isKnownAudio, isPlayableAudio, unplayableFormat } from "../.test-build/audio-types.mjs";
+import { PLAYABLE_AUDIO, audioFilesIn, audioMime, isKnownAudio, isPlayableAudio, unplayableFormat } from "../.test-build/audio-types.mjs";
 
 const playable = Object.keys(PLAYABLE_AUDIO).map((e) => e.slice(1)).sort();
 
@@ -34,6 +35,27 @@ test("macOS document types list exactly the files ByTune plays, offered but neve
   assert.deepEqual([...docs.CFBundleTypeExtensions].sort(), playable);
   assert.equal(docs.LSHandlerRank, "Alternate");
   assert.equal(pkg.build.nsis.include, "build/installer.nsh");
+});
+
+test("the Linux packages offer Open with for every format ByTune plays", async () => {
+  const { createRequire } = await import("node:module");
+  const config = createRequire(import.meta.url)("../build/linux/electron-builder.config.cjs");
+  for (const mime of new Set(Object.values(PLAYABLE_AUDIO))) assert.ok(config.linux.mimeTypes.includes(mime), mime);
+  // bytune:// links: listed once among the MIME types, and never given as protocols, which electron-builder
+  // appends to that same list again for every package.
+  assert.deepEqual(config.linux.mimeTypes.filter((t) => t.startsWith("x-scheme-handler/")), ["x-scheme-handler/bytune"]);
+  assert.equal(config.protocols, undefined);
+  assert.equal(config.linux.protocols, undefined);
+});
+
+test("launch arguments: audio paths (Windows) and file:// URLs (Linux desktops) open; switches and links don't", () => {
+  assert.deepEqual(
+    audioFilesIn(["file:///home/me/Music/My%20Song.mp3", "--no-sandbox", "bytune://room/ABC123", "file:///home/me/notes.txt", "/home/me/b.flac"], false),
+    ["/home/me/Music/My Song.mp3", "/home/me/b.flac"]
+  );
+  assert.deepEqual(audioFilesIn(["C:\\Music\\a.mp3", "file:///C:/Music/B%C3%A9.m4a", "-flag"], true), ["C:\\Music\\a.mp3", "C:\\Music\\Bé.m4a"]);
+  assert.deepEqual(audioFilesIn(["file://some-host/share/a.mp3"], false), [], "a file on another computer is no file here");
+  assert.deepEqual(audioFilesIn(["song.WMA"], false), ["song.WMA"], "an unplayable format still opens, to say why it can't play");
 });
 
 test("the Windows installer offers Open with for exactly those files, without taking their default", () => {

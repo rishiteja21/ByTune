@@ -1,6 +1,7 @@
 /**
  * Updates (electron/updater.ts): reading GitHub's latest-release redirect, comparing versions, and
- * the check: quiet when automatic, a notification once per version, Download on a Mac.
+ * the check: quiet when automatic, a notification once per version, Download on a Mac, and how a
+ * Linux copy updates.
  * Electron, persist and electron-updater are stubbed; fetch is replaced per test.
  */
 import test from "node:test";
@@ -16,6 +17,7 @@ const require = createRequire(import.meta.url);
 const STUBS = {
   electron: `
     export const app = { isPackaged: false, getVersion: () => "9.9.9" };
+    export const BrowserWindow = { getAllWindows: () => [] };
     export const shell = { openExternal: (url) => { globalThis.__opened.push(url); return Promise.resolve(); } };
     export class Notification {
       static isSupported() { return true; }
@@ -104,7 +106,23 @@ test("where it can't install itself (a Mac, a dev run), Update opens the downloa
   globalThis.fetch = github(TAG("v1.1.0"));
   await updater.checkForUpdates(false);
   assert.equal(updater.updateState().installs, false);
+  assert.equal(updater.updateState().page, updater.downloadPage(process.platform));
   await updater.installUpdate();
-  assert.deepEqual(globalThis.__opened, [updater.DOWNLOAD_PAGE]);
+  assert.deepEqual(globalThis.__opened, [updater.updateState().page]);
   assert.equal(updater.updateState().status, "available", "nothing downloads");
+});
+
+test("the download page: bytune.space, or on Linux the release's own files on GitHub", () => {
+  assert.equal(updater.downloadPage("win32"), updater.DOWNLOAD_PAGE);
+  assert.equal(updater.downloadPage("darwin"), updater.DOWNLOAD_PAGE);
+  assert.equal(updater.downloadPage("linux"), "https://github.com/rishiteja21/ByTune/releases/latest");
+});
+
+test("a Linux copy updates the way it came: as an AppImage, a deb or an rpm, else not at all", () => {
+  assert.equal(updater.linuxInstallFrom("/home/me/Apps/ByTune-x86_64.AppImage", false, false), "appimage");
+  assert.equal(updater.linuxInstallFrom("/home/me/ByTune-x86_64.AppImage", true, true), "appimage", "running as an AppImage wins");
+  assert.equal(updater.linuxInstallFrom(undefined, true, false), "deb");
+  assert.equal(updater.linuxInstallFrom(undefined, false, true), "rpm");
+  assert.equal(updater.linuxInstallFrom("", true, false), "deb", "an empty APPIMAGE is no AppImage");
+  assert.equal(updater.linuxInstallFrom(undefined, false, false), null, "unpacked, or from no package: the download page");
 });

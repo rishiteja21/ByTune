@@ -1,8 +1,8 @@
-# ByTune: free, open-source Spotify alternative for Windows & macOS
+# ByTune: free, open-source Spotify alternative for Windows, macOS & Linux
 
-![ByTune YouTube Music desktop app for Windows and macOS — home feed with Jump back in, library sidebar, now-playing panel and player bar](docs/screenshots/home.jpg)
+![ByTune YouTube Music desktop app for Windows, macOS and Linux — home feed with Jump back in, library sidebar, now-playing panel and player bar](docs/screenshots/home.jpg)
 
-**ByTune is a free, open-source music player for Windows and macOS: the YouTube Music catalog and your own files in one app, with no ads, no subscription and word-synced lyrics.** Bring your Spotify playlists over, listen together with friends in Rooms, and get a real desktop player: a mini player, a fullscreen view, media keys and Replay listening stats.
+**ByTune is a free, open-source music player for Windows, macOS and Linux: the YouTube Music catalog and your own files in one app, with no ads, no subscription and word-synced lyrics.** Bring your Spotify playlists over, listen together with friends in Rooms, and get a real desktop player: a mini player, a fullscreen view, media keys and Replay listening stats.
 
 **[Download](#installation)** · **[Website](https://bytune.space/)** · **[Changelog](https://bytune.space/changelog)** · **[Releases](https://github.com/rishiteja21/ByTune/releases)** · **[Contributing](CONTRIBUTING.md)** · **[License](#license)**
 
@@ -10,17 +10,17 @@
 [![Downloads](https://img.shields.io/github/downloads/rishiteja21/ByTune/total?label=downloads&color=a8324a)](https://github.com/rishiteja21/ByTune/releases)
 [![Stars](https://img.shields.io/github/stars/rishiteja21/ByTune?color=a8324a)](https://github.com/rishiteja21/ByTune/stargazers)
 [![License](https://img.shields.io/github/license/rishiteja21/ByTune?color=a8324a)](LICENSE)
-[![Platform](https://img.shields.io/badge/platform-Windows%2010%2F11%20·%20macOS%2013%2B-1f6f5c)](#installation)
+[![Platform](https://img.shields.io/badge/platform-Windows%2010%2F11%20·%20macOS%2013%2B%20·%20Linux-1f6f5c)](#installation)
 
 ---
 
 ## What is ByTune?
 
-ByTune is a desktop music player for Windows and macOS, built with Electron, React and TypeScript. It streams YouTube Music's public catalog without a Google sign-in, plays your own files (MP3, M4A/AAC, FLAC, WAV, OGG and Opus) in the same library, and wraps both in a proper desktop player: one queue, word-synced lyrics, playlists, a mini player, listening stats and keyboard shortcuts.
+ByTune is a desktop music player for Windows, macOS and Linux, built with Electron, React and TypeScript. It streams YouTube Music's public catalog without a Google sign-in, plays your own files (MP3, M4A/AAC, FLAC, WAV, OGG and Opus) in the same library, and wraps both in a proper desktop player: one queue, word-synced lyrics, playlists, a mini player, listening stats and keyboard shortcuts.
 
 The website compares ByTune with the other ways to get [YouTube Music on the desktop](https://bytune.space/youtube-music-desktop-app) and with the [free, open-source Spotify alternatives](https://bytune.space/spotify-alternative).
 
-It ships natively on Windows and macOS from one codebase.
+It ships natively on Windows, macOS and Linux from one codebase.
 
 **Highlights**
 
@@ -35,9 +35,10 @@ It ships natively on Windows and macOS from one codebase.
 - **Downloads** — save songs to play offline, with live progress and your choice of folder and quality
 - **Replay** — your listening counted by week, month, year or all time: top artists and songs, minutes, your streak and the hour you listen most
 - **Sound** — a 10-band equalizer, volume leveling, crossfade up to 12 seconds with beat-aware Automix, skip silence, pitch-preserving playback speed, a sleep timer and an output device picker
-- **Updates in the app** — ByTune tells you when a new version is out; on Windows it installs from inside the app
+- **Updates in the app** — ByTune tells you when a new version is out; on Windows and Linux it installs from inside the app
 - **Windows integration** — media keys and the SMTC media overlay, close to the tray (the music pauses), custom title bar with snap-layout-aware caption buttons, right-click context menus
 - **macOS integration** — native traffic lights, a real app menu with playback controls, close-to-hide playback, Keychain-backed secrets
+- **Linux integration** — media keys and your desktop's media controls (MPRIS), Open with for audio files, an AppImage plus deb and rpm packages for x64 and ARM64, with Chromium's sandbox kept on under Ubuntu 24.04's restrictions
 
 ## A free Spotify alternative
 
@@ -50,13 +51,13 @@ How ByTune compares with Spotify, YouTube Music and the other open-source player
 
 ## Listen together in Rooms
 
-A Room lets up to 10 people, host included, hear the same song at the same moment, each on their own Windows PC or Mac. One person starts a Room and shares its six-character code or an invite link; the others join from ByTune. Anyone can play, pause, skip or change the shared queue of up to 100 songs, unless the host turns on **Only the host controls the music**. Each computer checks its place every few seconds and corrects itself when it drifts more than about a second.
+A Room lets up to 10 people, host included, hear the same song at the same moment, each on their own Windows PC, Mac or Linux computer. One person starts a Room and shares its six-character code or an invite link; the others join from ByTune. Anyone can play, pause, skip or change the shared queue of up to 100 songs, unless the host turns on **Only the host controls the music**. Each computer checks its place every few seconds and corrects itself when it drifts more than about a second.
 
 Everyone needs ByTune 1.1.0 or later and a free ByTune account. Songs from your own music folders can't play in a Room, and there's no chat, so talk over a call while you listen. More on how Rooms work: [bytune.space/listen-together](https://bytune.space/listen-together).
 
 ## Screenshots
 
-Captured on the Windows edition — the macOS edition shares this same interface behind native Mac chrome (traffic lights, app menu bar).
+Captured on the Windows edition — the macOS edition shares this same interface behind native Mac chrome (traffic lights, app menu bar), and the Linux edition looks like the Windows one.
 
 ### The player
 
@@ -155,6 +156,8 @@ Streaming and download quality, a 10-band equalizer, volume leveling and the out
 | Close-to-hide: music keeps playing, Dock restores | ✅ macOS |
 | Keychain-backed secret storage | ✅ macOS |
 | Apple Silicon + Intel builds | ✅ macOS |
+| Media keys + desktop media controls (MPRIS) | ✅ Linux |
+| AppImage, deb and rpm packages, x64 + ARM64 | ✅ Linux |
 | Keyboard shortcuts | ✅ |
 | Artwork-driven ambient theming (dark) | ✅ |
 | Lossless streaming | ❌ (streams play at the best quality YouTube Music offers ByTune; your own FLAC and WAV files play lossless) |
@@ -188,7 +191,7 @@ On a Mac, ByTune behaves like a Mac app:
 
 ## Keyboard shortcuts
 
-| Action | Windows | macOS |
+| Action | Windows & Linux | macOS |
 |---|---|---|
 | Play / pause | <kbd>Space</kbd> · media keys | <kbd>Space</kbd> · media keys |
 | Seek ±5 s | <kbd>←</kbd> / <kbd>→</kbd> | <kbd>←</kbd> / <kbd>→</kbd> |
@@ -213,7 +216,7 @@ Yes. It's open source under GPL-3.0, with no ads, no subscription and nothing be
 
 **Is ByTune a good Spotify alternative?**
 
-If you want a free desktop music player without ads, that's what it's built for: the YouTube Music catalog and your own files in one library, word-synced lyrics, playlists and Rooms for listening together, on Windows and macOS. It doesn't play Spotify's own catalog; your Spotify playlists come over from a link or a list of songs, and ByTune finds each song on YouTube Music. A comparison with Spotify, YouTube Music and other open-source players: [bytune.space/spotify-alternative](https://bytune.space/spotify-alternative).
+If you want a free desktop music player without ads, that's what it's built for: the YouTube Music catalog and your own files in one library, word-synced lyrics, playlists and Rooms for listening together, on Windows, macOS and Linux. It doesn't play Spotify's own catalog; your Spotify playlists come over from a link or a list of songs, and ByTune finds each song on YouTube Music. A comparison with Spotify, YouTube Music and other open-source players: [bytune.space/spotify-alternative](https://bytune.space/spotify-alternative).
 
 **Is ByTune safe?**
 
@@ -229,7 +232,7 @@ No. ByTune is an independent, open-source desktop player that uses YouTube Music
 
 **Which platforms does it run on?**
 
-Windows 10 and 11 (64-bit), and macOS 13 Ventura or later on Apple Silicon and Intel. There is no Android or iPhone app. The Windows edition is the more mature of the two; macOS builds are newer.
+Windows 10 and 11 (64-bit), macOS 13 Ventura or later on Apple Silicon and Intel, and 64-bit Linux (x86-64 and ARM64) as an AppImage, a deb or an rpm. There is no Android or iPhone app. The Windows edition is the most mature; the macOS and Linux builds are newer.
 
 **Can I listen to music together with friends?**
 
@@ -259,7 +262,7 @@ From [bytune.space/download](https://bytune.space/download) or this repository's
 
 **Backend (optional account)** — Supabase (auth, library sync and Rooms)
 
-**Build & tooling** — Vite · esbuild · electron-builder (NSIS installer on Windows · DMG/ZIP for Apple Silicon and Intel on macOS) · Node's built-in test runner
+**Build & tooling** — Vite · esbuild · electron-builder (NSIS installer on Windows · DMG/ZIP for Apple Silicon and Intel on macOS · AppImage, deb and rpm for x64 and ARM64 on Linux) · Node's built-in test runner
 
 ## Installation
 
@@ -286,6 +289,13 @@ xattr -cr /Applications/ByTune.app
 
 To build it yourself, `npm run dist:mac` produces `ByTune-<version>-arm64.dmg` / `ByTune-<version>-x64.dmg` in `release/`. Signing and notarization steps live in [MAC_BUILD_AND_SIGNING.md](MAC_BUILD_AND_SIGNING.md), the distribution checklist in [DISTRIBUTION.md](DISTRIBUTION.md), and current caveats in [MAC_KNOWN_LIMITATIONS.md](MAC_KNOWN_LIMITATIONS.md).
 
+**Linux (64-bit: x86-64 and ARM64)** — download from the [releases page](https://github.com/rishiteja21/ByTune/releases) the package for your system (`amd64` / `x86_64` for most PCs, `arm64` / `aarch64` for ARM):
+
+- **Debian, Ubuntu, Linux Mint, Pop!_OS:** the `.deb`, then `sudo apt install ./bytune_<version>_amd64.deb`
+- **Fedora, RHEL, openSUSE:** the `.rpm`, then `sudo dnf install ./bytune-<version>.x86_64.rpm` (openSUSE: `sudo zypper install …`)
+- **Any distribution:** the AppImage, which needs no install: `chmod +x ByTune-x86_64.AppImage`, then run it
+
+The deb and rpm put ByTune in your app menu with a `bytune` command, and on Ubuntu 24.04 and newer they add an AppArmor profile so Chromium's sandbox can run there. Updates install from inside the app: a package asks for your password, as any system package does, and an AppImage replaces itself where it is.
 Run the installer, launch ByTune, and pick **Continue as guest** (data stays on this computer) or create an account for cloud backup.
 
 ### Verify your download
@@ -306,8 +316,10 @@ Get-FileHash .\ByTune-Setup.exe -Algorithm SHA256
 ```
 
 ```bash
-# macOS / Linux
+# macOS
 shasum -a 256 ByTune-1.1.1-arm64.dmg
+# Linux
+sha256sum ByTune-x86_64.AppImage
 ```
 
 The installers aren't signed with a code-signing certificate yet, so Windows SmartScreen and macOS Gatekeeper ask for confirmation on first run (steps above) — the checksum table above is the way to confirm the file you downloaded is the one this project built.
@@ -329,6 +341,7 @@ npm run typecheck  # tsc --noEmit
 npm run dist       # build + package for the current platform
 npm run dist:win   # NSIS installer into release/ (Windows)
 npm run dist:mac   # DMG + ZIP, arm64 + x64, into release/ (needs macOS)
+npm run dist:linux # AppImage, deb + rpm, x64 + arm64, into release/ (needs Linux)
 ```
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for setup details, tests and pull-request guidelines. Bug reports and feature ideas go to the [issue tracker](https://github.com/rishiteja21/ByTune/issues).
@@ -388,6 +401,8 @@ Please use ByTune responsibly and in accordance with the terms of the services i
 - About ByTune (fact sheet, press kit): <https://bytune.space/about>
 - Releases: <https://github.com/rishiteja21/ByTune/releases>
 - Latest Windows installer: <https://github.com/rishiteja21/ByTune/releases/latest/download/ByTune-Setup.exe>
+- Latest Linux AppImage: <https://github.com/rishiteja21/ByTune/releases/latest/download/ByTune-x86_64.AppImage>
 - macOS build & signing: [MAC_BUILD_AND_SIGNING.md](MAC_BUILD_AND_SIGNING.md)
+- Linux packages and how they're built: [LINUX_BUILD.md](LINUX_BUILD.md)
 - Architecture deep dive: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
 - Issue tracker: <https://github.com/rishiteja21/ByTune/issues>
