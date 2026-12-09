@@ -172,6 +172,8 @@ export async function resetAppData(): Promise<void> {
         "account",
         "profile",
         "auth",
+        "google-auth",
+        "rooms-auth",
         "sync-meta",
         "approved-dirs",
         "local-library",

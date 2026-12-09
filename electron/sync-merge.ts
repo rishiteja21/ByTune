@@ -285,6 +285,8 @@ export interface SyncMetaEntry {
 export interface SyncMetaSnapshot {
   stores: Record<string, SyncMetaEntry>;
   lastUserId?: string;
+  /** Per store, the newest ByTune-server copy already brought into a Drive account (sync.ts importLegacy). */
+  legacy?: Record<string, number>;
 }
 
 /**
@@ -306,5 +308,9 @@ export function mergeSyncMeta(disk: SyncMetaSnapshot, memory: SyncMetaSnapshot):
       changedAt: Math.max(a?.changedAt ?? 0, b?.changedAt ?? 0),
     };
   }
-  return { stores, lastUserId: memory.lastUserId ?? disk.lastUserId };
+  const legacy: Record<string, number> = {};
+  for (const source of [disk.legacy, memory.legacy]) {
+    for (const [name, at] of Object.entries(source ?? {})) legacy[name] = Math.max(legacy[name] ?? 0, Number(at) || 0);
+  }
+  return { stores, lastUserId: memory.lastUserId ?? disk.lastUserId, ...(Object.keys(legacy).length > 0 ? { legacy } : {}) };
 }

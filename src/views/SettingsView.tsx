@@ -36,6 +36,7 @@ import {
   FileUp,
   Filter,
   FolderDown,
+  FolderLock,
   FolderOpen,
   FolderPlus,
   Gauge,
@@ -57,6 +58,7 @@ import {
   Search,
   SlidersHorizontal,
   SlidersVertical,
+  Orbit,
   Sparkles,
   Speaker,
   Timer,
@@ -72,15 +74,19 @@ import { usePanelLayout } from "../stores/panelLayout";
 import { isWindows } from "../lib/platform";
 import { pickSquareImage } from "../lib/imagePick";
 import { useLibrary } from "../stores/library";
-import { shownName, useSession } from "../lib/session";
+import { avatarSeed, dayText, shownName, useSession } from "../lib/session";
+import { openMoveCard } from "../components/MoveToDrive";
 import { displayNameProblem, normalizeDisplayName } from "../lib/account-validators";
-import { askToDisconnectSpotify, connectSpotify, useSpotify } from "../lib/spotify";
+import { askToDisconnectSpotify, connectSpotify, ipcMessage, useSpotify } from "../lib/spotify";
 import { useUpdates } from "../lib/updates";
 import { SpotifyIcon } from "../components/SpotifyIcon";
 import { MATCH_LANGUAGES, type MatchLanguage } from "../../electron/track-match";
+import { folderCollections } from "../../electron/local-paths";
+import type { LocalFolderEntry, LocalTrack } from "../../electron/local-library";
 import { LYRICS_NUDGE_STEP, describeLyricsShift } from "../lib/lyricsOffset";
 import { setOnboardingIntent } from "../lib/onboardingIntent";
 import { GuestDeleteModal } from "../components/AccountModals";
+import { SoftShadow } from "../components/SoftShadow";
 import { Switch } from "../components/primitives";
 import { useUI, type MenuItem } from "../stores/ui";
 import { EQ_BANDS, listOutputDevices } from "../lib/audio";
@@ -93,6 +99,10 @@ import brandLogo from "../assets/brand/bytune-logo.svg";
 import brandText from "../assets/brand/bytune-Text.svg";
 
 type Glyph = React.ComponentType<{ className?: string }>;
+
+/** The account card's tile and photo shadows (index.css .st-id-tile, .st-id-avatar), drawn without rings (components/SoftShadow). */
+const ID_TILE_SHADOW = [{ x: 0, y: 6, blur: 18, alpha: 0.4 }];
+const AVATAR_SHADOW = [{ x: 0, y: 10, blur: 26, alpha: 0.4 }];
 
 /* ============================================================ categories */
 
@@ -467,38 +477,31 @@ function AccountPane() {
       await fn();
       toast(done, "success");
     } catch (err) {
-      toast(err instanceof Error ? err.message : "Sync failed", "error");
+      toast(ipcMessage(err, "Sync failed"), "error");
     } finally {
       setBusy(false);
     }
   };
 
+  const onDrive = session.kind === "drive";
   const signOutWithConfirm = (): void => {
     openDialog({
       title: "Sign out of ByTune?",
-      body: "Your account data is safely backed up to the cloud. You can sign in again any time to restore it.",
+      body: onDrive
+        ? "Your library stays in your Google Drive. Sign in with the same Google account any time to get it back."
+        : "Your account data is safely backed up to the cloud. You can sign in again any time to restore it.",
       confirmLabel: "Sign out",
       cancelLabel: "Cancel",
       onConfirm: () => void run(async () => { await window.bytune?.authSignOut(); }, "Signed out"),
     });
   };
 
-  const changeUsername = (): void => {
-    openDialog({
-      title: "Change username",
-      body: "Letters, numbers, _ and @. The new name must not already be taken.",
-      initialValue: session.username ?? "",
-      confirmLabel: "Rename",
-      onConfirm: (value) => {
-        const next = value.trim();
-        if (!next || next === session.username) return;
-        void run(async () => {
-          await window.bytune?.authSetUsername(next);
-          await useSession.getState().refresh();
-        }, `Username changed to ${next}`);
-      },
-    });
-  };
+  // Google wants a fresh sign-in (it expired or was removed): the same "Continue with Google", once more.
+  const signInToGoogleAgain = (): void =>
+    void run(async () => {
+      await window.bytune?.authSignInDrive();
+      await useSession.getState().refresh();
+    }, "Signed in. Syncing again");
 
   const changeDisplayName = (): void => {
     openDialog({
@@ -542,6 +545,8 @@ function AccountPane() {
   const signedIn = session.mode === "account";
   const sync: { text: string; tone: "good" | "busy" | "bad" | "local" } = !session.loaded
     ? { text: "…", tone: "local" }
+    : signedIn && session.googleSignInNeeded
+      ? { text: "Paused: sign in to Google again", tone: "bad" }
     : signedIn
       ? status?.state === "syncing"
         ? { text: "Syncing…", tone: "busy" }
@@ -558,9 +563,57 @@ function AccountPane() {
 
   return (
     <>
-      <IdentityCard sync={sync} onEditName={changeDisplayName} onChangeUsername={changeUsername} />
-      {signedIn ? (
+      <IdentityCard sync={sync} onEditName={changeDisplayName} />
+      {signedIn && onDrive ? (
+        <Group title="Sync">
+          {session.googleSignInNeeded ? (
+            <Row
+              icon={RefreshCw}
+              title="Sign in to Google again"
+              note="Google asked for a fresh sign-in, so syncing is paused. Your library is safe on this device"
+              control={
+                <Button kind="primary" disabled={busy} onClick={signInToGoogleAgain}>
+                  Sign in
+                </Button>
+              }
+            />
+          ) : (
+            <Row
+              icon={CloudUpload}
+              title="Google Drive sync"
+              note="On. Changes reach your other devices within seconds"
+              control={
+                <Button disabled={busy} onClick={() => void run(async () => { await window.bytune?.syncNow(); }, "Synced")}>
+                  Sync now
+                </Button>
+              }
+            />
+          )}
+          <Row
+            icon={CloudDownload}
+            title="Restore from Google Drive"
+            note="Replaces this device's copy with the one in your Drive. A local backup is kept first"
+            control={
+              <Button disabled={busy || session.googleSignInNeeded} onClick={() => void run(async () => { await window.bytune?.syncRestoreNow(); }, "Restored from Google Drive")}>
+                Restore
+              </Button>
+            }
+          />
+        </Group>
+      ) : signedIn ? (
         <Group title="Backup">
+          {session.moveBy && (
+            <Row
+              icon={FolderLock}
+              title="Move to Google Drive"
+              note={`ByTune accounts close on ${dayText(session.moveBy)}. Your library will sync through your own Google Drive`}
+              control={
+                <Button kind="primary" onClick={openMoveCard}>
+                  Move
+                </Button>
+              }
+            />
+          )}
           <Row
             icon={CloudUpload}
             title="Cloud backup"
@@ -587,10 +640,10 @@ function AccountPane() {
           <Row
             icon={CloudUpload}
             title="Back up your library"
-            note="With an account it stays safe even if this PC's app data is wiped"
+            note="Sign in with Google and it's kept in your own Google Drive, in sync on every device"
             control={
               <Button kind="primary" onClick={() => void join()}>
-                {session.mode === "guest" ? "Create account or sign in" : "Sign in or create account"}
+                Continue with Google
               </Button>
             }
           />
@@ -622,11 +675,9 @@ function AccountPane() {
 function IdentityCard({
   sync,
   onEditName,
-  onChangeUsername,
 }: {
   sync: { text: string; tone: "good" | "busy" | "bad" | "local" };
   onEditName: () => void;
-  onChangeUsername: () => void;
 }) {
   const session = useSession();
   const liked = useLibrary((s) => s.liked);
@@ -635,7 +686,7 @@ function IdentityCard({
   const signedIn = session.mode === "account";
   const shown = shownName(session);
   const name = shown ?? (signedIn ? "Account" : session.mode === "guest" ? "Guest" : "No account");
-  const { color, letter } = avatarFor(session.mode, session.username, shown);
+  const { color, letter } = avatarFor(session.mode, avatarSeed(session), shown);
   const photo = useSettings((s) => s.profilePhoto);
   // Your own picture: the system picker, then its middle square, small (it syncs with your settings).
   const choosePhoto = async (): Promise<void> => {
@@ -662,13 +713,17 @@ function IdentityCard({
                   style={{ animationDuration: `${110 + r * 30}s`, animationDirection: r % 2 ? "reverse" : "normal" }}
                 >
                   {[...row, ...row].map((src, i) => (
-                    <span key={i} className="st-id-tile" style={{ backgroundImage: `url(${JSON.stringify(src)})` }} />
+                    <span key={i} className="st-id-tile" style={{ backgroundImage: `url(${JSON.stringify(src)})` }}>
+                      <SoftShadow shadows={ID_TILE_SHADOW} radius={8} />
+                    </span>
                   ))}
                 </div>
               );
             })}
           </div>
         )}
+        {/* The avatar clips its photo, so its shadow sits on a shell around it. */}
+        <span className="st-id-avatar-shell">
         <button
           type="button"
           className={`st-id-avatar${photo ? " has-photo" : ""}`}
@@ -682,19 +737,22 @@ function IdentityCard({
             <Camera />
           </span>
         </button>
+        <SoftShadow shadows={AVATAR_SHADOW} radius="circle" />
+        </span>
         <div className="st-id-text">
           <div className="st-id-name">
             <span className="truncate">{name}</span>
             {/* A guest with a name of their own says they're a guest; one without is already called "Guest". */}
             {session.mode === "guest" && shown && <span className="st-badge">Guest</span>}
           </div>
-          {/* The username shows here only: everywhere else it's the display name. */}
-          {signedIn && <div className="st-id-user">@{session.username ?? ""}</div>}
+          {/* Who signs in shows here only (the Google address, or an old account's username): everywhere else it's the display name. */}
+          {signedIn && (
+            <div className="st-id-user">{session.kind === "drive" ? (session.email ?? "") : `@${session.username ?? ""}`}</div>
+          )}
           <div className={`st-id-sync is-${sync.tone}`}>{sync.text}</div>
         </div>
         <div className="st-id-actions">
           {session.mode && <Button onClick={onEditName}>{session.displayName ? "Edit name" : "Add name"}</Button>}
-          {signedIn && <Button onClick={onChangeUsername}>Change username</Button>}
           {photo ? (
             <Button onClick={() => useSettings.getState().setProfilePhoto("")}>Remove photo</Button>
           ) : (
@@ -1271,11 +1329,12 @@ function LibraryPane() {
   const toast = useUI((st) => st.toast);
   const [folderSummary, setFolderSummary] = useState<string | null>(null);
 
-  const refreshFolderSummary = async (): Promise<void> => {
-    const lib = await window.bytune?.localLibrary();
-    const n = lib?.folders?.length ?? 0;
+  // Counted as Local Music shows them: a picked parent that only contains its subfolders isn't one.
+  const summarize = (lib: { folders?: LocalFolderEntry[]; tracks?: LocalTrack[] } | null | undefined): void => {
+    const n = folderCollections(lib?.folders ?? [], lib?.tracks ?? []).length;
     setFolderSummary(n === 0 ? "No folders imported yet" : `${n} folder${n === 1 ? "" : "s"} imported`);
   };
+  const refreshFolderSummary = async (): Promise<void> => summarize(await window.bytune?.localLibrary());
 
   useEffect(() => {
     void refreshFolderSummary();
@@ -1302,13 +1361,12 @@ function LibraryPane() {
       toast("Importing folder…", "info");
       const res = await window.bytune.addLibraryFolders([dir]);
       if (res.added.length === 0) {
-        setFolderSummary(`${res.lib.folders.length} folders imported`);
+        summarize(res.lib);
         toast("That folder is already in your library", "info");
         return;
       }
       s.setLocalMusicFolder(dir);
-      await window.bytune.scanLibrary(s.filterNonMusicAudio);
-      setFolderSummary(`${res.lib.folders.length} folder${res.lib.folders.length === 1 ? "" : "s"} imported`);
+      summarize(await window.bytune.scanLibrary(s.filterNonMusicAudio));
       toast("Local library scanned", "success");
     } catch {
       toast("Couldn't import that folder", "error");
@@ -1340,7 +1398,7 @@ function LibraryPane() {
   return (
     <>
       <Group title="Sidebar">
-        <Row icon={SpotifyIcon} title="Spotify" note="Your Spotify playlists, or connecting them" toggle={shortcut("spotify")} />
+        <Row icon={Orbit} title="My Space" note="Playlists from Spotify and Apple Music, and your Spotify account" toggle={shortcut("spotify")} />
         <Row icon={BarChart3} title="Replay" note="Your listening stats; also under Your data" toggle={shortcut("replay")} />
         <Row icon={Download} title="Downloads" note="Songs saved for listening offline" toggle={shortcut("downloads")} />
         <Row icon={HardDrive} title="Local Music" note="Music from folders on this computer" toggle={shortcut("local")} />
@@ -1468,7 +1526,7 @@ function DataPane() {
     });
   };
 
-  const toOnboarding = async (intent: "signin" | "signup"): Promise<void> => {
+  const toOnboarding = async (): Promise<void> => {
     setGuestDeleteOpen(false);
     try {
       await window.bytune?.authClearGuestProfile();
@@ -1476,7 +1534,7 @@ function DataPane() {
       useUI.getState().toast("Couldn't open onboarding. Try again.", "error");
       return;
     }
-    setOnboardingIntent(intent);
+    setOnboardingIntent("choose");
     void useSession.getState().refresh();
   };
 
@@ -1531,8 +1589,7 @@ function DataPane() {
       {guestDeleteOpen && (
         <GuestDeleteModal
           onClose={() => setGuestDeleteOpen(false)}
-          onSignIn={() => void toOnboarding("signin")}
-          onCreateAccount={() => void toOnboarding("signup")}
+          onBackUp={() => void toOnboarding()}
           onDeleteAnyway={() => {
             setGuestDeleteOpen(false);
             void resetAppData();
@@ -1550,6 +1607,8 @@ function UpdatesGroup() {
   const u = useUpdates();
   if (!u) return null;
   const { status, current, version, percent } = u;
+  // Where a newer version is downloaded by hand: bytune.space, or on Linux the release on GitHub.
+  const page = u.page ?? "https://bytune.space";
   const check = <Button onClick={() => void window.bytune?.checkForUpdates()}>Check for updates</Button>;
   const view: { title: string; note: string; control?: ReactNode } =
     status === "checking"
@@ -1559,7 +1618,7 @@ function UpdatesGroup() {
         : status === "available"
           ? {
               title: `Version ${version} is available`,
-              note: u.installs ? `You have version ${current}. It installs right here.` : `You have version ${current}. Get it from bytune.space.`,
+              note: u.installs ? `You have version ${current}. It installs right here.` : `You have version ${current}. Get it from ${new URL(page).host}.`,
               control: <Button kind="primary" onClick={() => void window.bytune?.installUpdate()}>{u.installs ? "Update" : "Download"}</Button>,
             }
           : status === "downloading"
@@ -1575,7 +1634,7 @@ function UpdatesGroup() {
                     title: version ? "Couldn't update" : "Couldn't check for updates",
                     note: u.error ?? "Try again in a moment",
                     control: version
-                      ? <Button onClick={() => window.open("https://bytune.space", "_blank", "noopener")}>Download</Button>
+                      ? <Button onClick={() => window.open(page, "_blank", "noopener")}>Download</Button>
                       : check,
                   }
                 : { title: "Updates", note: `You have version ${current}`, control: check };

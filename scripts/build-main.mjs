@@ -21,6 +21,16 @@ if (!url || !key) {
   }
   console.warn("[build-main] No Supabase project set (.env): this build runs guest-only.");
 }
+// Google sign-in for Drive sync (a "Desktop app" OAuth client). Without it nobody can sign in.
+const googleId = process.env.BYTUNE_GOOGLE_CLIENT_ID ?? "";
+const googleSecret = process.env.BYTUNE_GOOGLE_CLIENT_SECRET ?? "";
+if (!googleId || !googleSecret) {
+  if (process.env.BYTUNE_RELEASE === "1") {
+    console.error("Release build without BYTUNE_GOOGLE_CLIENT_ID / BYTUNE_GOOGLE_CLIENT_SECRET: Google sign-in would be off. Add them to .env (or CI secrets).");
+    process.exit(1);
+  }
+  console.warn("[build-main] No Google sign-in set (.env): Drive sync is off in this build.");
+}
 
 await build({
   entryPoints: ["electron/main.ts", "electron/preload.ts"],
@@ -32,6 +42,8 @@ await build({
   define: {
     "process.env.BYTUNE_SUPABASE_URL": JSON.stringify(url),
     "process.env.BYTUNE_SUPABASE_KEY": JSON.stringify(key),
+    "process.env.BYTUNE_GOOGLE_CLIENT_ID": JSON.stringify(googleId),
+    "process.env.BYTUNE_GOOGLE_CLIENT_SECRET": JSON.stringify(googleSecret),
   },
   logLevel: "warning",
 });

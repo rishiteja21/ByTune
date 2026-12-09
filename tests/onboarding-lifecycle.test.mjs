@@ -108,19 +108,66 @@ test("the first screen lists every way in, each named by its title and saying wh
   const h = await mount("choose", {});
   try {
     for (const [name, says] of [
-      ["Create an account", /sync/i],
-      ["Continue with Google", /browser/i],
-      ["Sign in", /username/i],
+      ["Continue with Google", /your own Google Drive/i],
       ["Continue as guest", /stays on this computer/i],
     ]) {
       assert.ok(h.button(name), `${name} is there`);
       assert.match(h.description(name), says, `${name} says what it means`);
     }
-    await h.click("Create an account");
-    assert.match(document.querySelector("h2")?.textContent ?? "", /Create your account/);
+    assert.equal(h.button("Create an account"), undefined, "no new ByTune accounts");
+    await h.click("Bring your library");
+    assert.match(document.querySelector("h2")?.textContent ?? "", /Bring back your ByTune library/);
     assert.ok(h.button("Back"), "a form step leads back to the ways in");
     await h.click("Back");
     assert.ok(h.button("Continue with Google"), "and it does");
+  } finally { await h.close(); }
+});
+
+test("Continue with Google waits for the browser, can be cancelled, and says what went wrong", async () => {
+  const calls = [];
+  let finish;
+  const h = await mount("choose", {
+    authSignInDrive: () => { calls.push("drive"); return new Promise((resolve, reject) => { finish = { resolve, reject }; }); },
+    authCancelGoogle: async () => { calls.push("cancel"); finish.reject(new Error("Error invoking remote method 'auth:signInDrive': Error: Sign-in was cancelled.")); },
+  });
+  try {
+    await h.click("Continue with Google");
+    assert.match(h.description("Continue with Google"), /Finish in your browser/);
+    assert.equal(h.button("Bring your library"), undefined, "one thing at a time while the browser is open");
+    await h.click("Cancel");
+    assert.deepEqual(calls, ["drive", "cancel"]);
+    assert.equal(document.querySelector("[role=alert]")?.textContent, "Sign-in was cancelled.");
+    assert.equal(h.button("Continue with Google").disabled, false, "and it can be tried again");
+    await h.click("Continue with Google");
+    await act(async () => { finish.resolve({ kind: "drive" }); await new Promise((r) => setTimeout(r, 10)); });
+    assert.equal(h.refreshes(), 1);
+  } finally { await h.close(); }
+});
+
+test("an old ByTune account signs in once with its username, and its library comes back", async () => {
+  const events = [];
+  const h = await mount("signin", {
+    authSignIn: async (...args) => { events.push(["signIn", ...args]); },
+    syncNow: async () => { events.push(["sync"]); },
+  });
+  try {
+    assert.equal(h.button("Sign in").disabled, true, "nothing typed yet");
+    await h.type("Username", "rishi");
+    await h.type("Password", "password1");
+    await h.click("Sign in");
+    assert.deepEqual(events, [["signIn", "rishi", "password1"], ["sync"]]);
+    assert.equal(h.refreshes(), 1);
+  } finally { await h.close(); }
+});
+
+test("an old account that signs in with Google: one that doesn't exist is turned away with main's words", async () => {
+  const h = await mount("signin", {
+    authSignInGoogle: async () => { throw new Error("Error invoking remote method 'auth:signInGoogle': Error: No ByTune account uses that Google account. Go back and choose Continue with Google."); },
+  });
+  try {
+    await h.click("My account uses Google");
+    assert.equal(document.querySelector("[role=alert]")?.textContent, "No ByTune account uses that Google account. Go back and choose Continue with Google.");
+    assert.equal(h.button("My account uses Google").disabled, false);
   } finally { await h.close(); }
 });
 
@@ -149,50 +196,6 @@ test("continuing as a guest asks for a name first: Continue sends it, Skip sends
   } finally { await s.close(); }
 });
 
-test("creating an account asks for a display name, separate from the username", async () => {
-  const calls = [];
-  const h = await mount("signup", {
-    authSignUp: async (...args) => { calls.push(args); },
-    authUsernameAvailable: async () => ({ available: true }),
-    syncNow: async () => undefined,
-  });
-  try {
-    await h.type("Username", "rishi");
-    await h.type("Password", "password1");
-    await h.type("Confirm password", "password1");
-    assert.equal(h.button("Create account").disabled, true, "no display name yet");
-    await h.type("Display name", "x".repeat(31));
-    assert.equal(h.button("Create account").disabled, true, "too long");
-    assert.match(document.body.textContent, /Up to 30 characters/);
-    await h.type("Display name", "Rishi Teja");
-    await h.click("Create account");
-    assert.deepEqual(calls, [["rishi", "password1", "Rishi Teja"]]);
-  } finally { await h.close(); }
-});
-
-test("the sign-up boxes keep their words inside: a hint each, and what's known about the text on the box", async () => {
-  const h = await mount("signup", { authUsernameAvailable: async () => ({ available: true }) });
-  const said = label => document.getElementById(h.field(label).getAttribute("aria-describedby"))?.textContent ?? "";
-  try {
-    assert.equal(h.field("Display name").placeholder, "What people see");
-    assert.match(h.field("Username").placeholder, /letters, numbers/i);
-    assert.match(h.field("Password").placeholder, /at least 8 characters/i);
-    await h.type("Username", "ri");
-    assert.match(said("Username"), /at least 3 characters/i);
-    await h.type("Username", "rishi");
-    await act(async () => { await new Promise(r => setTimeout(r, 500)); }); // the availability check
-    assert.match(said("Username"), /available/i);
-    await h.type("Display name", "x".repeat(31));
-    assert.match(said("Display name"), /up to 30 characters/i);
-  } finally { await h.close(); }
-});
-
-test("a guest creating an account finds their name already filled in", async () => {
-  const h = await mount("signup", { authUsernameAvailable: async () => ({ available: true }) }, { mode: null, suggestedDisplayName: "Guesty" });
-  try {
-    assert.equal(h.field("Display name").value, "Guesty");
-  } finally { await h.close(); }
-});
 
 test("a new Google account: the display name comes filled in and goes with the username", async () => {
   const calls = [];

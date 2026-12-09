@@ -1,8 +1,10 @@
 /**
- * First-run onboarding. Three ways in: a username and password account (Supabase-backed, no email
- * involved), Google through the default browser, or guest mode (fully offline; the library stays
- * in this computer's app-data folder and survives an uninstall). It also asks a reinstalled guest
- * whether to carry on, and asks a fresh Google account for a username, once.
+ * First-run onboarding. Two ways in: Google through the default browser, whose library syncs
+ * through the person's own Google Drive (electron/google-auth.ts, cloud-drive.ts), or guest mode
+ * (fully offline; the library stays in this computer's app-data folder and survives an uninstall).
+ * Until ByTune accounts close (config.ts ACCOUNTS_CLOSE), someone signed out of one can sign in
+ * with it once to get their library back; the app then offers to move it to Drive. It also asks a
+ * reinstalled guest whether to carry on.
  *
  * Composition: ByTune's own look, a page lit by the music. On the right, a drum of covers in 3D
  * (components/CoverDrum) that turns and can be spun or rolled; the cover in focus lights the page.
@@ -14,11 +16,14 @@
  * cloud merge.
  */
 import { useEffect, useId, useState, type ReactNode } from "react";
-import { ArrowLeft, ArrowRight, Check, Cloud, Eye, EyeOff, HardDrive, KeyRound, Loader2 } from "lucide-react";
+import { ArrowLeft, ArrowRight, Check, Eye, EyeOff, HardDrive, Loader2 } from "lucide-react";
 import { CaptionButtons } from "../components/TopBar";
 import { CoverDrum } from "../components/CoverDrum";
+import { GoogleG } from "../components/GoogleMark";
 import { useSession } from "../lib/session";
 import { isMac } from "../lib/platform";
+import { accountsOpen } from "../lib/config";
+import { ipcMessage } from "../lib/spotify";
 import {
   availabilityState,
   DISPLAY_NAME_MAX,
@@ -34,12 +39,13 @@ import {
 import brandLogo from "../assets/brand/bytune-logo.svg";
 import brandText from "../assets/brand/bytune-Text.svg";
 
-type Screen = "choose" | "signup" | "signin" | "resume" | "restoring" | "pickusername" | "guestname";
+type Screen = "choose" | "signin" | "resume" | "restoring" | "pickusername" | "guestname";
 
 /** Raw provider/engine errors to short, human, actionable messages. */
 function friendlyError(err: unknown): string {
-  const raw = err instanceof Error ? err.message : String(err);
-  const msg = raw.replace(/^\[.*?\]\s*/, "");
+  const msg = ipcMessage(err, String(err)).replace(/^\[.*?\]\s*/, "");
+  // Google sign-in and Drive say what happened in words meant for people (electron/google-auth.ts).
+  if (/^(Google|Sign-in was cancelled|ByTune needs your OK|ByTune couldn't (open|start)|Your Google|Couldn't reach Google|No ByTune account)/.test(msg)) return msg;
   if (/failed to fetch|fetch failed|networkerror|network error|timeout|timed out/i.test(msg)) {
     return "Couldn't connect right now. Check your connection and try again.";
   }
@@ -64,29 +70,6 @@ function friendlyError(err: unknown): string {
 /* ------------------------------------------------------------------ */
 /* Shared pieces                                                       */
 /* ------------------------------------------------------------------ */
-
-function GoogleG({ className }: { className?: string }) {
-  return (
-    <svg viewBox="0 0 18 18" className={className} aria-hidden="true">
-      <path
-        fill="#4285F4"
-        d="M17.64 9.2c0-.64-.06-1.25-.16-1.84H9v3.48h4.84a4.14 4.14 0 0 1-1.8 2.72v2.26h2.92c1.7-1.57 2.68-3.88 2.68-6.62Z"
-      />
-      <path
-        fill="#34A853"
-        d="M9 18c2.43 0 4.47-.8 5.96-2.18l-2.92-2.26c-.8.54-1.84.86-3.04.86-2.34 0-4.32-1.58-5.03-3.7H.96v2.32A9 9 0 0 0 9 18Z"
-      />
-      <path
-        fill="#FBBC05"
-        d="M3.97 10.72A5.4 5.4 0 0 1 3.68 9c0-.6.1-1.18.28-1.72V4.96H.96A9 9 0 0 0 0 9c0 1.45.35 2.83.96 4.04l3.01-2.32Z"
-      />
-      <path
-        fill="#EA4335"
-        d="M9 3.58c1.32 0 2.5.45 3.44 1.35l2.58-2.58A9 9 0 0 0 .96 4.96l3 2.32C4.68 5.16 6.66 3.58 9 3.58Z"
-      />
-    </svg>
-  );
-}
 
 function Spinner() {
   return <Loader2 className="w-4 h-4 animate-spin" />;
@@ -299,160 +282,88 @@ function startingName(): string {
 }
 
 /* ------------------------------------------------------------------ */
-/* Step: username + password form (sign up / sign in)                  */
+/* Step: an old ByTune account, once (until accounts close)            */
 /* ------------------------------------------------------------------ */
 
-function UsernamePasswordForm({
-  mode,
-  onBack,
-  navigate,
-}: {
-  mode: "signup" | "signin";
-  onBack: () => void;
-  navigate: (s: Screen) => void;
-}) {
-  const [displayName, setDisplayName] = useState(startingName);
+/**
+ * Someone signed out of a ByTune account (a reinstall, a new computer) signs in with it once to get
+ * their library back; the app then offers to move it to their Google Drive (MoveToDrive). No new
+ * ByTune accounts are made here: a Google sign-in that doesn't have one is turned away (main.ts).
+ */
+function OldAccountContent({ onBack, navigate }: { onBack: () => void; navigate: (s: Screen) => void }) {
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
-  const [confirm, setConfirm] = useState("");
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState<"none" | "password" | "google">("none");
   const [error, setError] = useState<string | null>(null);
+  const canSubmit = username.trim().length >= USERNAME_MIN && password.length > 0 && busy === "none";
 
-  const formatProblem = mode === "signup" && username.length > 0 ? usernameProblem(username) : null;
-  const availability = useUsernameAvailability(
-    username,
-    mode === "signup" && !formatProblem && username.trim().length >= USERNAME_MIN
-  );
-  const nameProblem = mode === "signup" ? displayNameProblem(displayName) : null;
-
-  const canSubmit =
-    username.trim().length >= USERNAME_MIN &&
-    password.length > 0 &&
-    (mode === "signin" || (confirm.length > 0 && availability !== "taken" && !formatProblem && !nameProblem)) &&
-    !busy;
-
-  const google = async (): Promise<void> => {
-    if (busy) return;
-    setBusy(true);
+  const enter = async (how: "password" | "google"): Promise<void> => {
+    if (busy !== "none") return;
+    setBusy(how);
     setError(null);
     try {
-      const info = (await window.bytune?.authSignInGoogle()) as { needsUsername?: boolean } | undefined;
-      if (info?.needsUsername) {
-        navigate("pickusername");
-        return;
-      }
-      await window.bytune?.syncNow().catch(() => undefined);
-      navigate("restoring");
-      await useSession.getState().refresh();
-    } catch (err) {
-      setError(friendlyError(err));
-      setBusy(false);
-    }
-  };
-
-  const submit = async (e: React.FormEvent): Promise<void> => {
-    e.preventDefault();
-    if (busy) return;
-    if (mode === "signup") {
-      const pwProblem = passwordProblem(password);
-      if (pwProblem) {
-        setError(pwProblem);
-        return;
-      }
-      if (password !== confirm) {
-        setError("Passwords don't match.");
-        return;
-      }
-    }
-    setBusy(true);
-    setError(null);
-    try {
-      const info = (await (mode === "signup"
-        ? window.bytune?.authSignUp(username.trim(), password, displayName)
-        : window.bytune?.authSignIn(username.trim(), password))) as { needsUsername?: boolean } | undefined;
-      if (info?.needsUsername) {
-        navigate("pickusername");
-        return;
-      }
-      // Real work: pull/merge the account's cloud data before entry.
+      await (how === "password" ? window.bytune?.authSignIn(username.trim(), password) : window.bytune?.authSignInGoogle());
+      // Real work: the library comes down from ByTune's server before entry.
       navigate("restoring");
       await window.bytune?.syncNow().catch(() => undefined);
       await useSession.getState().refresh();
     } catch (err) {
       setError(friendlyError(err));
-      setBusy(false);
+      setBusy("none");
     }
   };
 
-  const signup = mode === "signup";
   return (
-    <form onSubmit={(e) => void submit(e)}>
-      <BackLink onClick={onBack} disabled={busy} />
-      <Title lede={signup ? "No email needed, but a lost password can't be reset." : undefined}>
-        {signup ? "Create your account" : "Sign in"}
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (canSubmit) void enter("password");
+      }}
+    >
+      <BackLink onClick={onBack} disabled={busy !== "none"} />
+      <Title lede="Sign in with it one last time. Your library comes back, and then you can move it to your Google Drive.">
+        Bring back your ByTune library
       </Title>
       <div className="ob-fields">
-        {signup && (
-          <DisplayNameField value={displayName} onChange={setDisplayName} hint="What people see" autoFocus disabled={busy} />
-        )}
         <Field
           label="Username"
-          hint={signup ? "For signing in. Letters, numbers, _ and @" : undefined}
-          {...(signup ? usernameStatus(availability, formatProblem) : {})}
-          autoFocus={!signup}
+          autoFocus
           value={username}
           onChange={(e) => setUsername(usernameTypable(e.target.value))}
           autoComplete="username"
           autoCapitalize="off"
           autoCorrect="off"
           spellCheck={false}
-          disabled={busy}
+          disabled={busy !== "none"}
         />
         <PasswordField
           label="Password"
-          hint={signup ? `At least ${PASSWORD_MIN} characters` : undefined}
           value={password}
           onChange={(e) => setPassword(e.target.value)}
-          autoComplete={signup ? "new-password" : "current-password"}
-          disabled={busy}
+          autoComplete="current-password"
+          disabled={busy !== "none"}
         />
-        {signup && (
-          <PasswordField
-            label="Confirm password"
-            hint="The same password again"
-            value={confirm}
-            onChange={(e) => setConfirm(e.target.value)}
-            autoComplete="new-password"
-            disabled={busy}
-          />
-        )}
       </div>
       <ErrorNote msg={error} />
       <div className="ob-actions">
         <button type="submit" disabled={!canSubmit} className={btnPrimary}>
-          {busy ? (
+          {busy === "password" ? (
             <>
-              <Spinner /> {signup ? "Creating account…" : "Signing in…"}
+              <Spinner /> Signing in…
             </>
-          ) : signup ? (
-            "Create account"
           ) : (
             "Sign in"
           )}
         </button>
-        <button type="button" onClick={() => void google()} className={btnSecondary} disabled={busy}>
-          {busy ? <Spinner /> : <GoogleG className="w-[18px] h-[18px]" />} Continue with Google
+        <button type="button" onClick={() => void enter("google")} className={btnSecondary} disabled={busy !== "none"}>
+          {busy === "google" ? <Spinner /> : <GoogleG className="w-[18px] h-[18px]" />} My account uses Google
         </button>
       </div>
-      <p className="ob-switch">
-        {signup ? "Already have an account? " : "New to ByTune? "}
-        <button type="button" onClick={() => navigate(signup ? "signin" : "signup")} className="ob-link" disabled={busy}>
-          {signup ? "Sign in" : "Create an account"}
-        </button>
-      </p>
+      <p className="ob-switch">New to ByTune? Go back and choose Continue with Google.</p>
     </form>
   );
 }
+
 
 /* ------------------------------------------------------------------ */
 /* Step: the ways in                                                   */
@@ -509,38 +420,25 @@ function Way({
   );
 }
 
-function ChooseContent({
-  onPick,
-  navigate,
-}: {
-  onPick: (screen: "signup" | "signin") => void;
-  navigate: (s: Screen) => void;
-}) {
+function ChooseContent({ navigate }: { navigate: (s: Screen) => void }) {
   const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState<"none" | "google">("none");
+  const [busy, setBusy] = useState(false);
 
   const google = async (): Promise<void> => {
-    if (busy !== "none") return;
-    setBusy("google");
+    if (busy) return;
+    setBusy(true);
     setError(null);
     try {
-      const info = (await window.bytune?.authSignInGoogle()) as { needsUsername?: boolean } | undefined;
-      if (info?.needsUsername) {
-        // Fresh Google user: one-time username choice before entry.
-        navigate("pickusername");
-        return;
-      }
-      // Resolves when the browser round-trip lands (or errors out).
-      await window.bytune?.syncNow().catch(() => undefined);
+      // Resolves once the browser round trip is done and the library is in place (the window then reloads).
+      await window.bytune?.authSignInDrive();
       await useSession.getState().refresh();
     } catch (err) {
       setError(friendlyError(err));
     } finally {
-      setBusy("none");
+      setBusy(false);
     }
   };
 
-  const off = busy !== "none";
   const icon = "w-[18px] h-[18px]";
   return (
     <div>
@@ -557,36 +455,38 @@ function ChooseContent({
       <ul className="ob-ways">
         <Way
           main
-          icon={<Cloud className={icon} />}
-          title="Create an account"
-          note="Keeps your library in sync on every computer"
-          onClick={() => onPick("signup")}
-          disabled={off}
-        />
-        <Way
-          icon={busy === "google" ? <Spinner /> : <GoogleG className={icon} />}
+          icon={busy ? <Spinner /> : <GoogleG className={icon} />}
           title="Continue with Google"
-          note={busy === "google" ? "Finish in your browser" : "Sign in or sign up through your browser"}
+          note={busy ? "Finish in your browser" : "Your library syncs through your own Google Drive"}
           onClick={() => void google()}
-          busy={busy === "google"}
-          disabled={off}
-        />
-        <Way
-          icon={<KeyRound className={icon} />}
-          title="Sign in"
-          note="With your ByTune username and password"
-          onClick={() => onPick("signin")}
-          disabled={off}
+          busy={busy}
+          disabled={busy}
         />
         <Way
           icon={<HardDrive className={icon} />}
           title="Continue as guest"
           note="Everything stays on this computer"
           onClick={() => navigate("guestname")}
-          disabled={off}
+          disabled={busy}
         />
       </ul>
       <ErrorNote msg={error} />
+      {busy ? (
+        <div className="ob-foot">
+          <button type="button" className={btnText} onClick={() => void window.bytune?.authCancelGoogle()}>
+            Cancel
+          </button>
+        </div>
+      ) : (
+        accountsOpen() && (
+          <p className="ob-switch">
+            Had a ByTune account?{" "}
+            <button type="button" onClick={() => navigate("signin")} className="ob-link">
+              Bring your library
+            </button>
+          </p>
+        )
+      )}
     </div>
   );
 }
@@ -841,13 +741,8 @@ export function Onboarding({ initial }: { initial: Screen }) {
               className={`ob-screen${dir === "back" ? " ob-back" : ""}`}
               style={stepped ? undefined : { ["--ob-base" as string]: "380ms" }}
             >
-              {screen === "choose" && <ChooseContent onPick={(s) => navigate(s)} navigate={navigate} />}
-              {screen === "signup" && (
-                <UsernamePasswordForm mode="signup" onBack={() => navigate("choose", "back")} navigate={navigate} />
-              )}
-              {screen === "signin" && (
-                <UsernamePasswordForm mode="signin" onBack={() => navigate("choose", "back")} navigate={navigate} />
-              )}
+              {screen === "choose" && <ChooseContent navigate={navigate} />}
+              {screen === "signin" && <OldAccountContent onBack={() => navigate("choose", "back")} navigate={navigate} />}
               {screen === "resume" && <ResumeContent onSignInInstead={() => navigate("choose", "back")} />}
               {screen === "restoring" && <RestoringContent />}
               {screen === "pickusername" && <PickUsernameContent />}

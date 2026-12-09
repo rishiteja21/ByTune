@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
 import { ContextMenu } from "./components/ContextMenu";
 import { Dialog } from "./components/primitives";
+import { closeMoveCard, MoveToDrive, offerMoveOncePerLaunch, takeMovedNote, useMoveCard } from "./components/MoveToDrive";
 import { ImageCropDialog } from "./components/ImageCrop";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { prefetchLyrics, LyricsCenter } from "./components/LyricsCenter";
@@ -47,6 +48,8 @@ import { HomeView } from "./views/HomeView";
 import { RemotePlaylistView } from "./views/RemotePlaylistView";
 import { MatchedPlaylistView } from "./views/MatchedPlaylistView";
 import { SpotifyView } from "./views/SpotifyView";
+import { AppleMusicView } from "./views/AppleMusicView";
+import { MySpaceView } from "./views/MySpaceView";
 import { LibraryView } from "./views/LibraryView";import { LocalMusicView } from "./views/LocalMusicView";
 import { PlaylistView } from "./views/PlaylistView";
 import { ReplayView } from "./views/ReplayView";
@@ -55,6 +58,7 @@ import { PodcastsView } from "./views/PodcastsView";
 import { MoodView } from "./views/MoodView";
 import { SearchView } from "./views/SearchView";
 import { SettingsView } from "./views/SettingsView";
+import { prepareSmoothCovers } from "./lib/smoothCovers";
 
 function useKeyboardShortcuts(): void {
   useEffect(() => {
@@ -286,8 +290,12 @@ function CurrentView(): ReactNode {
       return <RemotePlaylistView playlistId={view.param ?? ""} />;
     case "import":
       return <MatchedPlaylistView key={view.param} spotifyId={null} importId={view.param ?? ""} />;
+    case "space":
+      return <MySpaceView />;
     case "spotify":
       return view.param ? <MatchedPlaylistView key={view.param} spotifyId={view.param} /> : <SpotifyView />;
+    case "apple":
+      return view.param ? <MatchedPlaylistView key={view.param} spotifyId={null} appleId={view.param} /> : <AppleMusicView />;
     case "album":
       return <AlbumView albumId={view.param ?? ""} />;
     case "artist":
@@ -312,6 +320,8 @@ function CurrentView(): ReactNode {
 }
 
 export default function App() {
+  // ByTune's own sleeves as smooth pictures (their SVG gradients come out in rings).
+  useEffect(() => prepareSmoothCovers(), []);
   const viewName = useUI((s) => s.view.name);
   const viewReloadNonce = useUI((s) => s.viewReloadNonce);
   const pendingScroll = useUI((s) => s.pendingScroll);
@@ -431,12 +441,22 @@ export default function App() {
   useAmbient();
   useAppearance();
 
+  // Sync is moving to Google Drive: a ByTune account still on ByTune's server is asked once a launch
+  // (Settings can ask again), and after a move the app says it's done.
+  const moveOpen = useMoveCard((s) => s.open);
+  useEffect(() => {
+    if (!session.loaded) return;
+    if (takeMovedNote() && session.kind === "drive") {
+      useUI.getState().toast("Your library now syncs through your Google Drive", "success");
+    }
+    if (session.mode === "account" && session.kind === "supabase" && session.moveBy) offerMoveOncePerLaunch();
+  }, [session.loaded, session.mode, session.kind, session.moveBy]);
+
   // First run / reinstall gate — no shell is rendered until a mode is chosen.
   if (!session.loaded) return <div className="h-screen bg-canvas" />;
   if (session.mode === null) return <Onboarding initial={takeOnboardingIntent() ?? "choose"} />;
   if (session.mode === "guest" && session.freshInstall) return <Onboarding initial="resume" />;
-  // A fresh Google user must choose their username before entering.
-  if (session.mode === "account" && session.needsUsername) return <Onboarding initial="pickusername" />;
+  // Usernames are retiring with ByTune accounts: an account that never picked one goes straight in (and is offered the move).
 
   return (
     <div
@@ -485,15 +505,18 @@ export default function App() {
                 </div>
               </div>
               <PanelScrollbar target={viewScrollRef} />
-              {/* Frosted band behind the search filter row. It lives OUTSIDE
+              {/* The band behind the search filter row. It lives OUTSIDE
                   the scroller, so it stays put over the panel's full width
                   (clipped by main's rounded corners) and reads the list's
                   scroll through the shared timeline hoisted by timeline-scope
                   on <main>. Tree order puts it above the scrolling rows; the
-                  sticky pills (z-10 inside the scroller) paint above it, so
-                  they stay sharp while the rows behind them blur. */}
+                  sticky pills (z-10 inside the scroller) paint above it. It is
+                  the panel itself, the glow drawn again (the same picture, to
+                  the pixel), so the rows slip out of sight under the pills. */}
               {viewName === "search" && (
-                <div aria-hidden className="search-band pointer-events-none absolute inset-x-0 top-0 h-16" />
+                <div aria-hidden className="search-band pointer-events-none absolute inset-x-0 top-0 h-16">
+                  <CoverGlow />
+                </div>
               )}
             </>
           )}
@@ -503,6 +526,7 @@ export default function App() {
       </VisualScope>
       <NowPlaying />
       <Dialog />
+      {moveOpen && <MoveToDrive onClose={closeMoveCard} />}
       <ImageCropDialog />
       <PlaylistPicker />
       <ContextMenu />

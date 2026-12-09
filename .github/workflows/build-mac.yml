@@ -54,6 +54,9 @@ jobs:
           # BYTUNE_RELEASE makes the build fail rather than ship without accounts.
           BYTUNE_SUPABASE_URL: ${{ secrets.BYTUNE_SUPABASE_URL }}
           BYTUNE_SUPABASE_KEY: ${{ secrets.BYTUNE_SUPABASE_KEY }}
+          # Google sign-in for Drive sync (a "Desktop app" OAuth client), also kept out of the source.
+          BYTUNE_GOOGLE_CLIENT_ID: ${{ secrets.BYTUNE_GOOGLE_CLIENT_ID }}
+          BYTUNE_GOOGLE_CLIENT_SECRET: ${{ secrets.BYTUNE_GOOGLE_CLIENT_SECRET }}
           BYTUNE_RELEASE: "1"
 
       - name: Package ZIP installers (guaranteed)

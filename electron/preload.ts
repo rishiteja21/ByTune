@@ -2,7 +2,7 @@
 import { contextBridge, ipcRenderer, webUtils } from "electron";
 import type {
   DownloadProgress, ImportedPlaylist, ImportSong, MoodPage, PodcastPage, PodcastShelf, RadioPage, RoomChange, RoomView, SearchSuggestion,
-  SpotifyPlaylistInfo, SpotifyStatus, Track,
+  SpotifyPlaylistInfo, SpotifyStatus, Track, AppleStatus, ApplePlaylistInfo,
 } from "../src/types";
 import type { LocalTrack } from "./local-library";
 import type { UpdateState } from "./updater";
@@ -183,6 +183,12 @@ const api = {
   playlistImport: (): Promise<{ name: string; ext: string; text: string } | null> => ipcRenderer.invoke("playlist:import"),
   /** Spotify: a public playlist link (no sign-in), and Connect Spotify with the listener's own session. */
   spotifyPublicPlaylist: (link: string): Promise<ImportedPlaylist> => ipcRenderer.invoke("spotify:publicPlaylist", link),
+  applePublicPlaylist: (link: string): Promise<ImportedPlaylist> => ipcRenderer.invoke("apple:publicPlaylist", link),
+  appleStatus: (): Promise<AppleStatus> => ipcRenderer.invoke("apple:status"),
+  appleConnect: (): Promise<AppleStatus> => ipcRenderer.invoke("apple:connect"),
+  appleDisconnect: (): Promise<AppleStatus> => ipcRenderer.invoke("apple:disconnect"),
+  applePlaylists: (): Promise<ApplePlaylistInfo[]> => ipcRenderer.invoke("apple:playlists"),
+  applePlaylist: (id: string): Promise<ImportedPlaylist> => ipcRenderer.invoke("apple:playlist", id),
   spotifyStatus: (): Promise<SpotifyStatus> => ipcRenderer.invoke("spotify:status"),
   spotifyConnect: (): Promise<SpotifyStatus> => ipcRenderer.invoke("spotify:connect"),
   spotifyDisconnect: (): Promise<SpotifyStatus> => ipcRenderer.invoke("spotify:disconnect"),
@@ -231,6 +237,12 @@ const api = {
     ipcRenderer.invoke("auth:signUp", username, password, displayName),
   authSignIn: (username: string, password: string) => ipcRenderer.invoke("auth:signIn", username, password),
   authSignInGoogle: () => ipcRenderer.invoke("auth:signInGoogle"),
+  /** Google sign-in for a Drive-synced account (new or returning), through the browser. */
+  authSignInDrive: () => ipcRenderer.invoke("auth:signInDrive"),
+  /** A signed-in ByTune account's one-time move to the person's Google Drive. */
+  authMoveToDrive: () => ipcRenderer.invoke("auth:moveToDrive"),
+  /** Stops a Google sign-in still waiting for the browser. */
+  authCancelGoogle: () => ipcRenderer.invoke("auth:cancelGoogle"),
   authContinueGuest: (displayName?: string) => ipcRenderer.invoke("auth:continueGuest", displayName),
   authClearGuestProfile: () => ipcRenderer.invoke("auth:clearGuestProfile"),
   authUsernameAvailable: (username: string) => ipcRenderer.invoke("auth:usernameAvailable", username),

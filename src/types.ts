@@ -225,6 +225,16 @@ export interface SpotifyStatus {
   problem?: string;
 }
 
+/** One of a connected Apple Music account's library playlists (its id: "p.…"). */
+export type ApplePlaylistInfo = SpotifyPlaylistInfo;
+
+/** Connect Apple Music as the page sees it. Apple's web player names no account, so there's no name. */
+export interface AppleStatus {
+  connected: boolean;
+  /** why the connection isn't working (expired sign-in, Apple changed something) */
+  problem?: string;
+}
+
 /** A room: people listening to the same song at the same moment (supabase/migrations/0002-rooms.sql). */
 export interface RoomState {
   id: string;

@@ -48,21 +48,45 @@ export function onRoomChange(send: (view: RoomView) => void): void {
   publish = send;
 }
 
-export function roomView(): RoomView {
-  return { state, me: auth.sessionInfo().userId, offsetMs, ...(problem ? { problem } : {}) };
+/** Who is in rooms here: the server client signed in for them, and their id on it. */
+export interface RoomsAccount {
+  client: SupabaseClient;
+  userId: string;
 }
 
-function client(): SupabaseClient {
+/** A ByTune account uses its own session; main.ts binds the Google-sign-in one for Drive accounts. */
+let resolveAccount: () => Promise<RoomsAccount> = async () => {
   const c = auth.getClient();
-  if (!c || auth.sessionInfo().mode !== "account") throw new Error("Rooms need a ByTune account: sign in first.");
-  return c;
+  const id = auth.sessionInfo().userId;
+  if (!c || auth.sessionInfo().mode !== "account" || !id) throw new Error("Rooms need an account: sign in first.");
+  return { client: c, userId: id };
+};
+let account: RoomsAccount | null = null;
+
+export function bindRoomsAccount(resolve: () => Promise<RoomsAccount>): void {
+  resolveAccount = resolve;
+  account = null;
+}
+
+/** The account changed (sign-in, sign-out, a move to Drive): the next room signs in again. */
+export function forgetAccount(): void {
+  account = null;
+}
+
+async function signedIn(): Promise<RoomsAccount> {
+  if (!account) account = await resolveAccount();
+  return account;
+}
+
+export function roomView(): RoomView {
+  return { state, me: account?.userId ?? null, offsetMs, ...(problem ? { problem } : {}) };
 }
 
 const message = (err: unknown): string => (err instanceof Error ? err.message : String(err));
 
 /** One of the room functions. Its own errors read as they are ("No room with that code"). */
 async function rpc(fn: string, args?: Record<string, unknown>): Promise<unknown> {
-  const { data, error } = await client().rpc(fn, args);
+  const { data, error } = await (await signedIn()).client.rpc(fn, args);
   if (!error) return data;
   // The migration isn't on the server yet: PostgREST can't find the function.
   if (/schema cache|could not find the function|does not exist/i.test(error.message)) {
@@ -93,7 +117,7 @@ function take(raw: unknown, timing?: { sentAt: number; receivedAt: number }): vo
   if (!next) return;
   if (timing) addSample(timing.sentAt, timing.receivedAt, (raw as { serverMs?: unknown }).serverMs);
   if (state && next.id === state.id && next.seq < state.seq) return; // overtaken on the way
-  if (!next.members.some((m) => m.userId === auth.sessionInfo().userId)) {
+  if (!next.members.some((m) => m.userId === account?.userId)) {
     end(outOfRoom("You were removed from the room."));
     return;
   }
@@ -104,7 +128,7 @@ function take(raw: unknown, timing?: { sentAt: number; receivedAt: number }): vo
 }
 
 async function listen(roomId: string): Promise<void> {
-  const c = client();
+  const c = (await signedIn()).client;
   await stopListening();
   // Private channels authorize with the signed-in user's token (the realtime.messages policy).
   await c.realtime.setAuth();
@@ -134,7 +158,7 @@ function reconnect(): void {
 async function stopListening(): Promise<void> {
   const ch = channel;
   channel = null;
-  if (ch) await auth.getClient()?.removeChannel(ch).catch(() => undefined);
+  if (ch) await (account?.client ?? auth.getClient())?.removeChannel(ch).catch(() => undefined);
 }
 
 async function ping(): Promise<void> {
@@ -276,6 +300,7 @@ export async function unstash(): Promise<unknown> {
 export async function recover(): Promise<void> {
   const kept = persist.readData(STASH) as { roomId?: unknown } | null;
   if (typeof kept?.roomId !== "string" || state) return;
+  // Leaving needs the room's account: a Drive account's sign-in to the Rooms server was kept with the room.
   if (auth.sessionInfo().mode === "account") await rpc("room_leave", { p_room: kept.roomId }).catch(() => undefined);
   await persist.writeData(STASH, { snapshot: (kept as { snapshot?: unknown }).snapshot ?? null }).catch(() => undefined);
 }

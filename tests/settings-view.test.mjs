@@ -31,6 +31,7 @@ const { outputFiles } = await build({
       `export { usePanelLayout } from "./src/stores/panelLayout";`,
       `export { useUI } from "./src/stores/ui";`,
       `export { useSession } from "./src/lib/session";`,
+      `export { MoveToDrive } from "./src/components/MoveToDrive";`,
     ].join("\n"),
     resolveDir: fileURLToPath(new URL("..", import.meta.url)),
     loader: "tsx",
@@ -41,7 +42,7 @@ const { outputFiles } = await build({
 });
 const module = { exports: {} };
 new Function("require", "module", "exports", outputFiles[0].text)(require, module, module.exports);
-const { SettingsView, useSettings, usePanelLayout, useUI, useSession } = module.exports;
+const { SettingsView, useSettings, usePanelLayout, useUI, useSession, MoveToDrive } = module.exports;
 
 globalThis.ResizeObserver = class {
   observe() {}
@@ -336,7 +337,7 @@ test("each slider rests on stops ruled under its bar; lyrics timing moves a quar
 
 /** Every setting there was before the redesign, by what it's called now. */
 const EVERY_SETTING = [
-  "Edit name", "Change username", "Back up now", "Restore from the cloud", "Sign out", "Spotify", "Song versions",
+  "Edit name", "Back up now", "Restore from the cloud", "Sign out", "Spotify", "Song versions",
   "Crossfade", "Automix", "Skip silence", "Autoplay", "Don't repeat suggestions", "Playback speed",
   "Streaming quality", "Volume leveling", "Output device", "Equalizer", "Prevent clipping",
   "Synced lyrics", "Blur unfocused lyrics", "Romanized lyrics", "Lyrics timing",
@@ -425,8 +426,96 @@ test("a guest's account card says it's local, and offers an account", async () =
     assert.match(card.textContent, /Guest/);
     assert.match(card.textContent, /stored only on this device/);
     assert.ok(h.$$(".st-btn").some((b) => b.textContent === "Add name"));
-    assert.ok(h.$$(".st-btn").some((b) => b.textContent === "Create account or sign in"));
+    assert.ok(h.$$(".st-btn").some((b) => b.textContent === "Continue with Google"));
     assert.ok(!h.$$(".st-btn").some((b) => b.textContent === "Sign out"));
+  } finally {
+    await h.close();
+  }
+});
+
+test("a Drive account's card shows its Google address, and Sync offers a sync now and a restore from Drive", async () => {
+  const h = await mount({ mode: "account", kind: "drive", userId: "google:1001", email: "alice@example.com", username: null, displayName: "Alice", googleSignInNeeded: false, moveBy: undefined, loaded: true });
+  try {
+    const card = h.$(".st-id");
+    assert.match(card.textContent, /Alice/);
+    assert.match(card.textContent, /alice@example\.com/);
+    assert.ok(!/@null|@$/.test(h.$(".st-id-user").textContent), "no username line");
+    const titles = h.$$(".st-row-title").map((t) => t.textContent);
+    assert.ok(titles.includes("Google Drive sync"));
+    assert.ok(titles.includes("Restore from Google Drive"));
+    assert.ok(!titles.includes("Move to Google Drive"));
+    assert.ok(h.$$(".st-btn").some((b) => b.textContent === "Sync now"));
+  } finally {
+    await h.close();
+  }
+});
+
+test("an account still on ByTune's server is offered the move, with the day accounts close", async () => {
+  const h = await mount({ mode: "account", kind: "supabase", moveBy: "2027-02-15", username: "rishi", displayName: "Rishi", loaded: true });
+  try {
+    const row = h.$$("[data-setting-row]").find((r) => r.querySelector(".st-row-title")?.textContent === "Move to Google Drive");
+    assert.ok(row, "the move is offered");
+    assert.match(row.textContent, /2027/);
+    assert.ok([...row.querySelectorAll(".st-btn")].some((b) => b.textContent === "Move"));
+  } finally {
+    await h.close();
+  }
+});
+
+test("Google wanting a fresh sign-in: the card says sync is paused and offers to sign in", async () => {
+  const h = await mount({ mode: "account", kind: "drive", userId: "google:1001", email: "alice@example.com", username: null, displayName: "Alice", googleSignInNeeded: true, loaded: true });
+  try {
+    assert.match(h.$(".st-id").textContent, /Paused: sign in to Google again/);
+    const titles = h.$$(".st-row-title").map((t) => t.textContent);
+    assert.ok(titles.includes("Sign in to Google again"));
+    assert.ok(!titles.includes("Google Drive sync"));
+  } finally {
+    await h.close();
+  }
+});
+
+test("the move card shows main's own words, without Electron's wrapper or the error's name", async () => {
+  const dom = new JSDOM("<div id='root'></div>", { url: "http://localhost", pretendToBeVisual: true });
+  globalThis.window = dom.window;
+  globalThis.document = dom.window.document;
+  globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+  let attempts = 0;
+  let closed = 0;
+  window.bytune = {
+    ...globalThis.bytune,
+    authMoveToDrive: async () => {
+      attempts++;
+      throw new Error("Error invoking remote method 'auth:moveToDrive': GoogleAuthError: Google sign-in isn't set up in this build of ByTune.");
+    },
+  };
+  useSession.setState({ mode: "account", kind: "supabase", moveBy: "2027-02-15", email: null, username: "rishi", displayName: "Rishi", loaded: true });
+  const root = createRoot(document.getElementById("root"));
+  await act(async () => root.render(React.createElement(MoveToDrive, { onClose: () => { closed++; } })));
+  try {
+    const button = (text) => [...document.querySelectorAll("button")].find((b) => b.textContent.trim() === text);
+    assert.match(document.getElementById("mv-lede").textContent, /retiring usernames and passwords/);
+    await act(async () => { button("Continue with Google").click(); await new Promise((r) => setTimeout(r, 10)); });
+    assert.equal(attempts, 1);
+    assert.equal(document.querySelector("[role=alert]")?.textContent, "Google sign-in isn't set up in this build of ByTune.");
+    assert.equal(button("Continue with Google").disabled, false, "it can be tried again");
+    await act(async () => button("Not now").click());
+    assert.equal(closed, 1);
+  } finally {
+    await act(async () => root.unmount());
+    dom.window.close();
+  }
+});
+
+test("a Settings action that fails says main's own words", async () => {
+  const h = await mount({ mode: "account", kind: "drive", userId: "google:1001", email: "alice@example.com", username: null, displayName: "Alice", googleSignInNeeded: false, moveBy: undefined, loaded: true });
+  try {
+    window.bytune.syncNow = async () => {
+      throw new Error("Error invoking remote method 'sync:now': GoogleAuthError: Your Google sign-in has expired. Sign in again to keep syncing.");
+    };
+    await h.press(h.$$(".st-btn").find((b) => b.textContent === "Sync now"));
+    await act(async () => { await new Promise((r) => setTimeout(r, 10)); });
+    const said = useUI.getState().toasts.map((t) => t.message);
+    assert.ok(said.includes("Your Google sign-in has expired. Sign in again to keep syncing."), JSON.stringify(said));
   } finally {
     await h.close();
   }

@@ -1,11 +1,15 @@
 # ByTune — Accounts & Cloud Backup Setup
 
-The app now has a first-run screen with three options: **Create account** (username +
-password), **Continue with Google**, and **Continue as guest**. Guests stay fully
-offline (their data survives uninstall/reinstall on the same PC). Signed-in users get
-their library, settings and search history backed up to Supabase automatically.
+> **Sync now runs through each person's own Google Drive.** See
+> [GOOGLE_DRIVE_SETUP.md](GOOGLE_DRIVE_SETUP.md) for the Google sign-in, migration 0006 and the
+> Rooms client ID. Supabase stays for Rooms, and for ByTune accounts (username or Google) until
+> they close (`ACCOUNTS_CLOSE` in `src/lib/config.ts`) and move. The rest of this page describes
+> that original setup.
 
-The app cannot talk to the cloud until you complete the ~10 minutes of setup below.
+The app's first-run screen used to offer three options: **Create account** (username +
+password), **Continue with Google**, and **Continue as guest**. Guests stay fully
+offline (their data survives uninstall/reinstall on the same PC). Signed-in ByTune accounts get
+their library, settings and search history backed up to Supabase automatically.
 
 ---
 
@@ -24,6 +28,9 @@ The app cannot talk to the cloud until you complete the ~10 minutes of setup bel
    `_` and `@`, run [`supabase/migrations/0001-username-charset.sql`](supabase/migrations/0001-username-charset.sql)
    once to widen the `profiles.username_format` CHECK constraint. Without it, the
    app accepts `rishi_07`-style names but the database rejects them at sign-up.
+4. Then run the later migrations in order (`0002` to `0007`); each says what it does at its top.
+   `0006` lets an account delete its own synced rows once its library has moved to Google Drive.
+   `0007` answers, before any sign-in, whether a Google account still has a library here.
 
 ## 3. Auth settings (important!)
 

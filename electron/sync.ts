@@ -1,6 +1,7 @@
 /**
- * Cloud backup — replicates the synced renderer stores to Supabase for
- * signed-in users. The local copy is always the working source of truth:
+ * Cloud backup — replicates the synced renderer stores for signed-in users: to the person's own
+ * Google Drive (cloud-drive.ts) or, for an account that hasn't moved there yet, to ByTune's server
+ * (Supabase). Both sit behind the same CloudStore shape. The local copy is always the working source of truth:
  * writes push out (debounced), sign-in merges/pulls in. Cloud request
  * failure is never treated as "empty account" — local data is kept, the
  * failure is surfaced in sync status, and pushes retry. Any pull that
@@ -24,18 +25,37 @@ import { serializeData } from "./data-transition";
 import { validateCloudRows } from "./cloud-payload";
 import { authenticatedUserId, readProfile, sessionInfo } from "./supabase";
 import * as stats from "./stats";
-import { SYNCED_STORES } from "../src/lib/config";
+import { accountsOpen, SYNCED_STORES } from "../src/lib/config";
 import { DEVICE_SETTINGS_FIELDS, mergeLibrary, mergeListening, mergeListeningHistory, mergeRecentItems, mergeRecentSearches, mergeSettings, mergeSyncMeta, stripDeviceSettings } from "./sync-merge";
+import type { CloudRow, CloudStamp, CloudStore } from "./cloud-store";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 type SbClient = SupabaseClient<any, "public", any>;
 
+/** ByTune's server: a quick change waits 10 s, since every request there costs log volume. */
 const PUSH_DEBOUNCE_MS = 10_000;
+/** Google Drive: a quick change goes up within a couple of seconds. */
+const DRIVE_PUSH_DEBOUNCE_MS = 1_500;
 /** Listening data (plays, Replay, taste, recents) goes up in one batch per window: every cloud request costs log volume. */
 const LISTENING_PUSH_MS = 15 * 60_000;
+/** On Drive, plays and stats go up every 7 minutes: they don't need to be instant, and each upload costs quota. */
+const DRIVE_LISTENING_PUSH_MS = 7 * 60_000;
 const RETRY_MS = 30_000;
+/**
+ * Drive accounts look for another device's changes this often while ByTune is the active window,
+ * and while it isn't (behind other windows, minimized, hidden). Becoming active looks right away.
+ */
+const WATCH_ACTIVE_MS = 5_000;
+const WATCH_BACKGROUND_MS = 30_000;
+const WATCH_MAX_MS = 5 * 60_000;
+
+/** A Drive cloud also says, cheaply, whether another device changed something. */
+export interface WatchedCloud extends CloudStore {
+  changed(): Promise<boolean>;
+}
 
 let clientRef: (() => SbClient | null) | null = null;
+let driveRef: (() => WatchedCloud | null) | null = null;
 let notifyRestored: ((stores: string[], seq: number) => void) | null = null;
 const timers = new Map<string, ReturnType<typeof setTimeout>>();
 /** Listening stores waiting for the shared batch upload, and its timer. */
@@ -57,6 +77,8 @@ interface StoreMeta {
 interface SyncMeta {
   stores: Record<string, StoreMeta>;
   lastUserId?: string;
+  /** Per store, the newest ByTune-server copy already brought into this Drive account. */
+  legacy?: Record<string, number>;
 }
 
 /** In-memory mirror of sync-meta — updated on every local write. */
@@ -65,6 +87,52 @@ let meta: SyncMeta = { stores: {} };
 export function bindClient(get: () => SbClient | null): void {
   clientRef = get;
 }
+
+/** The signed-in Drive account's cloud (main.ts), or null when there is none or it can't be used. */
+export function bindDriveCloud(get: () => WatchedCloud | null): void {
+  driveRef = get;
+}
+
+/** ByTune's server as a CloudStore: the same requests the sync has always made. */
+function supabaseCloud(sbc: SbClient, userId: string): CloudStore {
+  return {
+    kind: "supabase",
+    owner: userId,
+    async stamps() {
+      const { data, error } = await sbc.from("user_data").select("store_name,updated_at").eq("user_id", userId);
+      if (error) throw new Error("Cloud backup could not be read.");
+      return data as CloudStamp[];
+    },
+    async read(names) {
+      const query = names
+        ? sbc.from("user_data").select("store_name,payload,updated_at").eq("user_id", userId).in("store_name", names)
+        : sbc.from("user_data").select("store_name,payload").eq("user_id", userId);
+      const { data, error } = await query;
+      if (error) throw new Error("Cloud backup could not be read.");
+      return data as CloudRow[];
+    },
+    async write(rows, stamp) {
+      const out = rows.map((r) => ({ user_id: userId, store_name: r.store_name, payload: r.payload, updated_at: stamp }));
+      const { error } = await sbc.from("user_data").upsert(out.length === 1 ? out[0] : out, { onConflict: "user_id,store_name" });
+      if (error) throw new Error(error.message);
+    },
+  };
+}
+
+/** Where this account syncs: its Drive, or (not moved yet) ByTune's server. Null when it can't now. */
+function activeCloud(): CloudStore | null {
+  const profile = readProfile();
+  if (profile?.mode === "account" && profile.kind === "drive") return driveRef?.() ?? null;
+  // After accounts close ByTune's server isn't used for sync; the library stays here until it moves.
+  if (!accountsOpen()) return null;
+  const sbc = clientRef?.();
+  // Cloud writes must act as a live, verified identity — never the stale
+  // profile fallback (which can outlive a failed sign-in or an expiry).
+  const uid = authenticatedUserId();
+  return sbc && uid ? supabaseCloud(sbc, uid) : null;
+}
+
+const onDrive = (): boolean => readProfile()?.kind === "drive";
 
 export function bindRestoredNotifier(fn: (stores: string[], seq: number) => void): void {
   notifyRestored = fn;
@@ -100,7 +168,11 @@ function loadMeta(): SyncMeta {
       if (typeof v === "number") stores[k] = { syncedAt: v, changedAt: 0 };
     }
   }
-  return { stores, lastUserId: typeof obj.lastUserId === "string" ? obj.lastUserId : undefined };
+  const legacy: Record<string, number> = {};
+  if (obj.legacy && typeof obj.legacy === "object") {
+    for (const [k, v] of Object.entries(obj.legacy as Record<string, unknown>)) if (Number.isFinite(Number(v))) legacy[k] = Number(v);
+  }
+  return { stores, lastUserId: typeof obj.lastUserId === "string" ? obj.lastUserId : undefined, ...(Object.keys(legacy).length > 0 ? { legacy } : {}) };
 }
 
 /**
@@ -121,6 +193,7 @@ export function resetSyncState(userId?: string): void {
   timers.clear();
   clearBatch();
   uploaded.clear();
+  unread.clear();
   if (retryTimer) clearTimeout(retryTimer);
   retryTimer = null;
   meta = { stores: {}, lastUserId: userId };
@@ -166,9 +239,11 @@ export function syncStatus(): {
   lastError: string | null;
   pending: number;
 } {
+  // A Drive account whose Google sign-in lapsed: nothing can sync until the person signs in again.
+  const blocked = onDrive() && !driveRef?.() ? "Sign in with Google again to keep syncing." : null;
   const state: SyncState = syncing
     ? "syncing"
-    : lastError
+    : blocked || lastError
       ? "error"
       : timers.size > 0 // a waiting listening batch is routine, not "pending"
         ? "pending"
@@ -179,7 +254,7 @@ export function syncStatus(): {
     restoreSeq,
     restoredStores,
     state,
-    lastError,
+    lastError: blocked ?? lastError,
     pending: timers.size + batch.size,
   };
 }
@@ -221,7 +296,7 @@ function schedulePush(name: string, quick: boolean): void {
         const names = [...batch];
         batch.clear();
         void serializeData(() => pushStores(names)).catch((err) => onSyncFailure(err));
-      }, LISTENING_PUSH_MS);
+      }, onDrive() ? DRIVE_LISTENING_PUSH_MS : LISTENING_PUSH_MS);
     }
     return;
   }
@@ -233,7 +308,7 @@ function schedulePush(name: string, quick: boolean): void {
     setTimeout(() => {
       timers.delete(name);
       void serializeData(() => pushStores([name])).catch((err) => onSyncFailure(err, name));
-    }, PUSH_DEBOUNCE_MS)
+    }, onDrive() ? DRIVE_PUSH_DEBOUNCE_MS : PUSH_DEBOUNCE_MS)
   );
 }
 
@@ -247,6 +322,8 @@ function clearBatch(): void {
 function onSyncFailure(err: unknown, name?: string): void {
   lastError = err instanceof Error ? err.message : String(err);
   console.warn(`[bytune] sync${name ? ` ${name}` : ""} failed (will retry):`, lastError);
+  // Google refused the saved sign-in: nothing gets through until the person signs in again.
+  if ((err as { problem?: unknown } | null)?.problem === "expired") return;
   if (!retryTimer) {
     retryTimer = setTimeout(() => {
       retryTimer = null;
@@ -291,10 +368,11 @@ function stripForUpload(name: string, data: unknown): unknown {
       ...envelope,
       state: {
         ...keep,
-        liked: tracks(keep.liked),
+        // Songs from this computer never leave it: Liked Songs and playlists upload without them,
+        // and a playlist made only of them doesn't upload at all. (`device` was a flag of an
+        // earlier build.)
+        liked: Array.isArray(keep.liked) ? tracks(keep.liked.filter((t) => !isLocalTrack(t))) : keep.liked,
         history: tracks(keep.history),
-        // Songs from this computer never leave it: a playlist uploads without them, and one made
-        // only of them doesn't upload at all. (`device` was a flag of an earlier build.)
         playlists: Array.isArray(keep.playlists)
           ? keep.playlists
               .filter((p) => !staysOnDevice(p))
@@ -342,12 +420,18 @@ function withLocalSongs(remote: unknown[], here: unknown[]): unknown[] {
 
 /** Local device-owned fields, re-attached after any pull. */
 function localDeviceState(name: string): Record<string, unknown> {
-  const local = persist.readData(name) as { state?: Record<string, unknown> } | null;
-  const state = local?.state ?? {};
+  return deviceStateOf(name, persist.readData(name));
+}
+
+/** A store copy's device-owned fields. */
+function deviceStateOf(name: string, data: unknown): Record<string, unknown> {
+  const state = (data as { state?: Record<string, unknown> } | null)?.state ?? {};
   if (name === "library") {
-    // This device's playlists that hold songs from this computer, as they are here.
+    // This device's playlists that hold songs from this computer, and its likes when they hold
+    // some, as they are here.
     const playlists = Array.isArray(state.playlists) ? state.playlists.filter((p) => tracksOf(p).some(isLocalTrack)) : [];
-    return { downloads: state.downloads ?? {}, localPlaylists: playlists };
+    const likedHere = Array.isArray(state.liked) && state.liked.some(isLocalTrack) ? { likedHere: state.liked } : {};
+    return { downloads: state.downloads ?? {}, localPlaylists: playlists, ...likedHere };
   }
   if (name === "settings") {
     const out: Record<string, unknown> = {};
@@ -364,7 +448,7 @@ function withDeviceState(name: string, payload: unknown, device: Record<string, 
   const state = (payload as { state?: Record<string, unknown> })?.state;
   if (!state || Object.keys(device).length === 0) return payload;
   if (name !== "library") return { ...(payload as object), state: { ...state, ...device } };
-  const { localPlaylists, ...fields } = device;
+  const { localPlaylists, likedHere, ...fields } = device;
   const mine = Array.isArray(localPlaylists) ? localPlaylists : [];
   const here = new Map(mine.map((p) => [idOf(p), p]));
   const remote = Array.isArray(state.playlists) ? state.playlists : [];
@@ -375,15 +459,28 @@ function withDeviceState(name: string, payload: unknown, device: Record<string, 
     ...mine.filter((p) => staysOnDevice(p) && !remoteIds.has(idOf(p))),
     ...remote.map((p) => (here.has(idOf(p)) ? { ...(p as object), tracks: withLocalSongs(tracksOf(p), tracksOf(here.get(idOf(p)))) } : p)),
   ];
-  return { ...(payload as object), state: { ...state, ...fields, playlists } };
+  // Likes too: this device's songs from this computer go back where they were, and the cloud
+  // copy's (an older ByTune's, from another computer) stay out.
+  const liked = withLocalSongs(Array.isArray(state.liked) ? state.liked : [], Array.isArray(likedHere) ? likedHere : []);
+  return { ...(payload as object), state: { ...state, ...fields, liked, playlists } };
+}
+
+/**
+ * A library copy from elsewhere without the songs from a computer in its likes: an older ByTune
+ * uploaded its own, which can't play here, and this device's own never left it (the merge keeps
+ * them from the local side).
+ */
+function likedWithoutLocalSongs(payload: unknown): unknown {
+  const state = (payload as { state?: Record<string, unknown> } | null)?.state;
+  if (!state || !Array.isArray(state.liked) || !state.liked.some(isLocalTrack)) return payload;
+  return { ...(payload as object), state: { ...state, liked: state.liked.filter((t) => !isLocalTrack(t)) } };
 }
 
 /** Merge a fresh cloud payload into the local store when both sides changed. */
-function mergeStore(name: string, local: unknown, remote: unknown): { state: Record<string, unknown>; version: number } | null {
-  const localDevice = localDeviceState(name);
+function mergeStore(name: string, local: unknown, remote: unknown, localDevice = localDeviceState(name)): { state: Record<string, unknown>; version: number } | null {
   switch (name) {
     case "library":
-      return mergeLibrary(local, remote, localDevice);
+      return mergeLibrary(local, likedWithoutLocalSongs(remote), localDevice);
     case "listening-signals":
       return mergeListening(local, remote);
     case "listening-history":
@@ -414,7 +511,30 @@ async function backupsDir(): Promise<string> {
 async function writeLocalStore(name: string, data: unknown): Promise<void> {
   uploaded.delete(name); // replaced from the cloud: no longer what this device last sent
   await persist.writeData(name, data);
+  unread.set(name, data); // the page holds the older copy until it reads this one back
   if (name === "listening-history") stats.reloadStore();
+}
+
+/** Stores sync replaced on disk that the page hasn't read back yet, with the copy it wrote. */
+const unread = new Map<string, unknown>();
+
+/** The page read a store (it rehydrates after every pull, syncRestore.ts): it holds the current copy. */
+export function noteRead(name: string): void {
+  unread.delete(name);
+}
+
+/**
+ * A page write that lands after sync replaced the store on disk, but before the page read that copy
+ * back, was made from the older state: written as it is, it would undo what the pull brought in, and
+ * the next upload would take that away from every device. On Drive, where another device's changes
+ * arrive within seconds, such a write is merged with the pulled copy instead. Settings keep the
+ * page's write: their merge can't tell which setting the page just changed.
+ */
+export function settleWrite(name: string, data: unknown): unknown {
+  if (!unread.has(name) || !onDrive() || name === "settings" || !isSyncedStore(name)) return data;
+  const pulled = unread.get(name);
+  if (pulled == null || data == null) return data;
+  return mergeStore(name, data, pulled, deviceStateOf(name, data)) ?? data;
 }
 
 async function backupStore(name: string, data: unknown): Promise<void> {
@@ -451,17 +571,14 @@ function cloudTimes(rows: unknown): Map<string, number> {
   return out;
 }
 
-const pushStore = (name: string, sb?: SbClient, userId?: string): Promise<void> => pushStores([name], sb, userId);
+const pushStore = (name: string, cloud?: CloudStore): Promise<void> => pushStores([name], cloud);
 
-/** Upload stores in one request (all or none land); a store with nothing new for the cloud is only marked in sync. */
-async function pushStores(names: string[], sb?: SbClient, userId?: string): Promise<void> {
-  const sbc = sb ?? clientRef?.();
-  // Cloud writes must act as a live, verified identity — never the stale
-  // profile fallback (which can outlive a failed sign-in or an expiry).
-  const uid = userId ?? authenticatedUserId();
-  if (!sbc || !uid) return;
+/** Upload stores together (on ByTune's server all or none land); a store with nothing new for the cloud is only marked in sync. */
+async function pushStores(names: string[], given?: CloudStore): Promise<void> {
+  const cloud = given ?? activeCloud();
+  if (!cloud) return;
   const stamp = new Date().toISOString();
-  const rows: { user_id: string; store_name: string; payload: unknown; updated_at: string }[] = [];
+  const rows: { store_name: string; payload: unknown }[] = [];
   const sent = new Map<string, string>();
   for (const name of names) {
     const data = persist.readData(name);
@@ -474,13 +591,10 @@ async function pushStores(names: string[], sb?: SbClient, userId?: string): Prom
       meta.stores[name] = { ...m, changedAt: m.syncedAt };
       continue;
     }
-    rows.push({ user_id: uid, store_name: name, payload, updated_at: stamp });
+    rows.push({ store_name: name, payload });
     sent.set(name, json);
   }
-  if (rows.length > 0) {
-    const { error } = await sbc.from("user_data").upsert(rows.length === 1 ? rows[0] : rows, { onConflict: "user_id,store_name" });
-    if (error) throw new Error(error.message);
-  }
+  if (rows.length > 0) await cloud.write(rows, stamp);
   const at = Date.parse(stamp);
   for (const [name, json] of sent) {
     uploaded.set(name, json);
@@ -504,20 +618,15 @@ export function syncNow(): Promise<{ pushed: string[]; pulled: string[]; merged:
 }
 
 export async function syncNowExclusive(): Promise<{ pushed: string[]; pulled: string[]; merged: string[] }> {
-  const sbc = clientRef?.();
-  const userId = authenticatedUserId();
-  if (!sbc || !userId || syncing) return { pushed: [], pulled: [], merged: [] };
+  const cloudStore = activeCloud();
+  if (!cloudStore || syncing) return { pushed: [], pulled: [], merged: [] };
+  const userId = cloudStore.owner;
   syncing = true;
   // Track committed local changes separately from successful cloud uploads.
   const restored = new Set<string>();
   try {
     // Timestamps first: a store's data is downloaded only when this sync needs it.
-    const { data: stamps, error } = await sbc
-      .from("user_data")
-      .select("store_name,updated_at")
-      .eq("user_id", userId);
-    if (error) throw new Error("Cloud backup could not be read.");
-    const cloudAt = cloudTimes(stamps);
+    const cloudAt = cloudTimes(await cloudStore.stamps());
     // Merge, never clobber: the in-memory mirror is authoritative for this
     // session, and reloading it from disk verbatim would roll changedAt back
     // for stores edited since the last meta save.
@@ -550,16 +659,7 @@ export async function syncNowExclusive(): Promise<{ pushed: string[]; pulled: st
         return persist.readData(name) == null || at > m.syncedAt || m.changedAt > m.syncedAt;
       })
       .map(([name]) => name);
-    let rows: unknown = [];
-    if (wanted.length > 0) {
-      const res = await sbc
-        .from("user_data")
-        .select("store_name,payload,updated_at")
-        .eq("user_id", userId)
-        .in("store_name", wanted);
-      if (res.error) throw new Error("Cloud backup could not be read.");
-      rows = res.data;
-    }
+    const rows: unknown = wanted.length > 0 ? await cloudStore.read(wanted) : [];
     const validatedRows = validateCloudRows(rows, true);
 
     const cloud = new Map<string, { payload: unknown; updatedAt: number; sanitized: boolean }>();
@@ -600,12 +700,12 @@ export async function syncNowExclusive(): Promise<{ pushed: string[]; pulled: st
         pulled.push(name);
         // Validation dropped something from the cloud copy — push the healed
         // version back so the account stops carrying the damage.
-        if (cloudHealed) await pushStore(name, sbc, userId);
+        if (cloudHealed) await pushStore(name, cloudStore);
         continue;
       }
       if (local == null || !remote) {
         if (local != null) {
-          await pushStore(name, sbc, userId);
+          await pushStore(name, cloudStore);
           pushed.push(name);
         }
         continue;
@@ -626,7 +726,7 @@ export async function syncNowExclusive(): Promise<{ pushed: string[]; pulled: st
         const next = mergedEnvelope ?? (remote.updatedAt > m.syncedAt ? remote.payload : local);
         await writeLocalStore(name, next);
         restored.add(name);
-        await pushStore(name, sbc, userId); // records the upload, keeping any edit made meanwhile unsent
+        await pushStore(name, cloudStore); // records the upload, keeping any edit made meanwhile unsent
         merged.push(name);
         continue;
       }
@@ -639,12 +739,12 @@ export async function syncNowExclusive(): Promise<{ pushed: string[]; pulled: st
         restored.add(name);
         meta.stores[name] = { syncedAt: remote.updatedAt, changedAt: remote.updatedAt };
         pulled.push(name);
-        if (cloudHealed) await pushStore(name, sbc, userId);
+        if (cloudHealed) await pushStore(name, cloudStore);
         continue;
       }
       if (localChanged) {
         await backupStore(name, remote.payload);
-        await pushStore(name, sbc, userId);
+        await pushStore(name, cloudStore);
         pushed.push(name);
       }
     }
@@ -662,11 +762,10 @@ export async function syncNowExclusive(): Promise<{ pushed: string[]; pulled: st
 export function backupNow(): Promise<void> { return serializeData(backupNowExclusive); }
 
 async function backupNowExclusive(): Promise<void> {
-  const sbc = clientRef?.();
-  const userId = authenticatedUserId();
-  if (!sbc || !userId) throw new Error("Sign in first.");
+  const cloud = activeCloud();
+  if (!cloud) throw new Error("Sign in first.");
   uploaded.clear(); // asked for: send every store even if this device sent the same before
-  await pushStores([...SYNCED_STORES], sbc, userId);
+  await pushStores([...SYNCED_STORES], cloud);
   lastSyncAt = Date.now();
   lastError = null;
 }
@@ -678,14 +777,9 @@ async function backupNowExclusive(): Promise<void> {
 export function restoreNow(): Promise<string[]> { return serializeData(restoreNowExclusive); }
 
 async function restoreNowExclusive(): Promise<string[]> {
-  const sbc = clientRef?.();
-  const userId = authenticatedUserId();
-  if (!sbc || !userId) throw new Error("Sign in first.");
-  const { data: rows, error } = await sbc
-    .from("user_data")
-    .select("store_name,payload")
-    .eq("user_id", userId);
-  if (error) throw new Error("Cloud backup could not be read.");
+  const cloud = activeCloud();
+  if (!cloud) throw new Error("Sign in first.");
+  const rows = await cloud.read();
   const validatedRows = validateCloudRows(rows, false);
   const pulled: string[] = [];
   try {
@@ -700,7 +794,7 @@ async function restoreNowExclusive(): Promise<string[]> {
       meta.stores[name] = { syncedAt: Date.now(), changedAt: Date.now() };
       // Heal the cloud copy too: a manual restore that had to drop records
       // leaves the sanitized version behind for every future sync.
-      if (row.sanitized) await pushStore(name, sbc, userId);
+      if (row.sanitized) await pushStore(name, cloud);
     }
     saveMeta();
     lastSyncAt = Date.now();
@@ -724,4 +818,128 @@ export async function flushPending(): Promise<void> {
   } catch (err) {
     onSyncFailure(err);
   }
+}
+
+/* ------------------------------------------------------------------ */
+/* Drive: noticing another device's changes                            */
+/* ------------------------------------------------------------------ */
+
+let watchTimer: ReturnType<typeof setTimeout> | null = null;
+let watching = false;
+let watchFailures = 0;
+let watchError: string | null = null;
+let isActive: () => boolean = () => true;
+
+/**
+ * Drive accounts look for another device's changes on their own: every 5 s while ByTune is the
+ * active window, every 30 s while it isn't, and right away when it becomes active again
+ * (checkSoon), so whenever someone looks at it, it's already up to date. A look is one read of the
+ * head's version; only a change starts a sync. Errors back off, up to 5 minutes.
+ */
+export function startWatching(active: () => boolean): void {
+  isActive = active;
+  watching = true;
+  scheduleWatch(0);
+}
+
+export function stopWatching(): void {
+  watching = false;
+  if (watchTimer) clearTimeout(watchTimer);
+  watchTimer = null;
+}
+
+/** ByTune became the active window again, or the computer woke up: look now. */
+export function checkSoon(): void {
+  if (watching) scheduleWatch(0);
+}
+
+function scheduleWatch(ms: number): void {
+  if (watchTimer) clearTimeout(watchTimer);
+  watchTimer = setTimeout(() => void watchOnce(), ms);
+  (watchTimer as { unref?: () => void }).unref?.();
+}
+
+async function watchOnce(): Promise<void> {
+  watchTimer = null;
+  let next = isActive() ? WATCH_ACTIVE_MS : WATCH_BACKGROUND_MS;
+  const cloud = onDrive() ? (driveRef?.() ?? null) : null;
+  if (cloud && !syncing) {
+    try {
+      if (await cloud.changed()) await syncNow();
+      watchFailures = 0;
+      // A look that failed before (offline) no longer stands as the sync's state.
+      if (watchError !== null && lastError === watchError) lastError = null;
+      watchError = null;
+    } catch (err) {
+      watchFailures = Math.min(watchFailures + 1, 6);
+      next = Math.min(next * 2 ** watchFailures, WATCH_MAX_MS);
+      watchError = lastError = err instanceof Error ? err.message : String(err);
+    }
+  }
+  // A checkSoon while this look was out already set the next one.
+  if (watching && !watchTimer) scheduleWatch(next);
+}
+
+/* ------------------------------------------------------------------ */
+/* ByTune's server → a Drive account                                   */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Brings an account's copy on ByTune's server into this Drive account's library: at the move, and
+ * after it (until accounts close) whatever another computer still on an older ByTune uploaded
+ * since. Each store is merged into what's here and, when that changed anything, goes up to Drive
+ * like any edit. What was read is remembered, so the same copy is never brought in twice; the
+ * server copy itself goes later (dropLegacyCopy), once Drive has it. Returns the stores that changed.
+ */
+export async function importLegacyExclusive(sbc: SbClient, userId: string): Promise<string[]> {
+  const { data: stamps, error } = await sbc.from("user_data").select("store_name,updated_at").eq("user_id", userId);
+  if (error) throw new Error("Your library on ByTune's server couldn't be read.");
+  meta = mergeSyncMeta(loadMeta(), meta);
+  const seen = { ...(meta.legacy ?? {}) };
+  const wanted = [...cloudTimes(stamps)].filter(([name, at]) => at > (seen[name] ?? 0)).map(([name]) => name);
+  if (wanted.length === 0) return [];
+  const res = await sbc.from("user_data").select("store_name,payload,updated_at").eq("user_id", userId).in("store_name", wanted);
+  if (res.error) throw new Error("Your library on ByTune's server couldn't be read.");
+  const imported: string[] = [];
+  try {
+    for (const row of validateCloudRows(res.data, true)) {
+      const name = String(row.store_name);
+      if (!isSyncedStore(name)) continue;
+      seen[name] = new Date(String(row.updated_at)).getTime();
+      if (name === stats.HISTORY_STORE) stats.flushSync();
+      const local = persist.readData(name);
+      const next = local == null ? row.payload : (mergeStore(name, local, row.payload) ?? local);
+      // Already here (the usual case at a move, right after the last sync): nothing to do.
+      if (local != null && JSON.stringify(stripForUpload(name, next)) === JSON.stringify(stripForUpload(name, local))) continue;
+      if (local != null) await backupStore(name, local);
+      await writeLocalStore(name, next);
+      // A local change now: it goes up to Drive like any edit.
+      const m = storeMeta(name);
+      meta.stores[name] = { ...m, changedAt: Math.max(Date.now(), m.syncedAt + 1) };
+      imported.push(name);
+    }
+  } finally {
+    meta.legacy = seen;
+    saveMeta();
+    noteRestored(imported);
+  }
+  for (const name of imported) schedulePush(name, true);
+  return imported;
+}
+
+/**
+ * Deletes the account's copy on ByTune's server, store by store, where it's already been brought in
+ * (no newer upload since). Call it once Drive has the library. Without the server's delete rule
+ * (supabase/migrations/0006) nothing goes and the copy stays until accounts close.
+ */
+export async function dropLegacyCopy(sbc: SbClient, userId: string): Promise<void> {
+  const { data: stamps, error } = await sbc.from("user_data").select("store_name,updated_at").eq("user_id", userId);
+  if (error) return;
+  const seen = meta.legacy ?? {};
+  // Only what Drive has already: a store brought in but not uploaded yet keeps its server copy for a later pass.
+  const inDrive = (name: string): boolean => storeMeta(name).changedAt <= storeMeta(name).syncedAt;
+  const done = [...cloudTimes(stamps)].filter(([name, at]) => seen[name] !== undefined && at <= seen[name] && inDrive(name)).map(([name]) => name);
+  if (done.length === 0) return;
+  const { error: dropError } = await sbc.from("user_data").delete().eq("user_id", userId).in("store_name", done);
+  if (dropError) console.warn("[bytune] old server copy kept:", dropError.message);
 }

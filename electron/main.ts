@@ -6,7 +6,7 @@ import * as fs from "fs";
 import * as path from "path";
 import * as downloads from "./downloads";
 import * as downloaded from "./downloaded-files";
-import { isKnownAudio, isPlayableAudio } from "./audio-types";
+import { audioFilesIn, isPlayableAudio } from "./audio-types";
 import * as canvas from "./canvas";
 import * as music from "./music-service";
 import { backupExport, backupImport } from "./backup";
@@ -17,12 +17,18 @@ import * as persist from "./persist";
 import * as pip from "./pip";
 import * as rooms from "./rooms";
 import * as spotify from "./spotify";
+import * as appleMusic from "./apple-music";
 import { roomCodeIn } from "../src/lib/roomSync";
-import { displayNameProblem, normalizeDisplayName } from "../src/lib/account-validators";
+import { DISPLAY_NAME_MAX, displayNameProblem, normalizeDisplayName } from "../src/lib/account-validators";
 import * as stats from "./stats";
 import { naturalScrolling } from "./scroll-direction";
 import { proxyUrlFor, proxyUrlForLocalTrack, setDownloadedFileLookup, startStreamProxy } from "./stream-proxy";
 import * as auth from "./supabase";
+import * as google from "./google-auth";
+import * as drive from "./drive";
+import { DriveCloud } from "./cloud-drive";
+import * as roomsAuth from "./rooms-auth";
+import { accountsOpen } from "../src/lib/config";
 import * as sync from "./sync";
 import * as updates from "./updater";
 import * as transition from "./data-transition";
@@ -339,6 +345,9 @@ function createWindow(): void {
     // of drawing its own buttons.
     titleBarStyle: isMac ? "hiddenInset" : "hidden",
     ...(isMac ? { trafficLightPosition: { x: 20, y: 28 }, zoomToPageWidth: true } : {}),
+    // Linux: frameless outright, as on Windows the renderer draws the caption buttons; no desktop's
+    // own title bar ever stacks on top of them.
+    ...(process.platform === "linux" ? { frame: false } : {}),
     icon: iconPath(),
     webPreferences: {
       preload: path.join(__dirname, "preload.js"),
@@ -417,7 +426,10 @@ function createWindow(): void {
   // In-page focus (search field, inputs) is unaffected by webContents.focus().
   mainWindow.on("focus", () => {
     if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.focus();
+    // Back to ByTune: another device's changes show up right away (Drive accounts).
+    sync.checkSoon();
   });
+  mainWindow.on("restore", () => sync.checkSoon());
 
   // Mirror native fullscreen to the renderer: F11 is handled here, while the
   // cinematic view (NowPlaying) drives it over IPC — the renderer tracks the
@@ -566,6 +578,146 @@ const RENDERER_STORES = new Set([
 ]);
 function assertRendererStore(name: unknown): asserts name is string {
   if (typeof name !== "string" || !RENDERER_STORES.has(name)) throw new Error("Store not allowed");
+}
+
+/* ------------------------------------------------------------------ */
+/* Google Drive accounts                                               */
+/* ------------------------------------------------------------------ */
+
+let driveCloud: DriveCloud | null = null;
+
+/** The session as the page sees it: a Drive account also says whether Google wants a fresh sign-in. */
+function sessionView(): auth.SessionInfo & { googleSignInNeeded?: boolean } {
+  const info = auth.sessionInfo();
+  return info.kind === "drive" ? { ...info, googleSignInNeeded: google.needsSignIn() || !google.identity() } : info;
+}
+
+function sendAuthChanged(): void {
+  try {
+    mainWindow?.webContents.send("auth:changed", sessionView());
+  } catch {
+    /* window gone */
+  }
+}
+
+/** The Drive cloud for this Drive account (a name another device saved comes back through it). */
+function cloudFor(userId: string): DriveCloud {
+  if (!driveCloud || driveCloud.owner !== userId) {
+    driveCloud = new DriveCloud(userId, (name) => {
+      void auth.adoptDriveName(name).then((changed) => changed && sendAuthChanged(), () => undefined);
+    });
+  }
+  return driveCloud;
+}
+
+/** The signed-in Drive account's cloud, or null (no Drive account, or Google wants a fresh sign-in). */
+function currentDrive(): DriveCloud | null {
+  const s = auth.sessionInfo();
+  if (s.mode !== "account" || s.kind !== "drive" || !s.userId || google.needsSignIn() || !google.identity()) return null;
+  return cloudFor(s.userId);
+}
+
+/** A Google profile name as a display name: tidied and cut to the length a display name can be. */
+function googleDisplayName(name: string): string | null {
+  const clean = normalizeDisplayName([...normalizeDisplayName(name)].slice(0, DISPLAY_NAME_MAX).join(""));
+  return clean && !displayNameProblem(clean) ? clean : null;
+}
+
+type ServerAccount = { client: NonNullable<ReturnType<typeof auth.getClient>>; userId: string };
+
+/** Rooms show this person's name: the Rooms server keeps a copy for their account there. */
+async function shareNameWithRooms(account: ServerAccount, name: string | null | undefined): Promise<void> {
+  if (!name) return;
+  const { error } = await account.client.from("display_names").upsert({ user_id: account.userId, name });
+  if (error) console.warn("[bytune] rooms name:", error.message);
+}
+
+/**
+ * Who is in Rooms: a ByTune account with its own session, a Drive account through its Google sign-in
+ * (rooms-auth.ts), signed in on the Rooms server the first time it's needed.
+ */
+async function roomsAccountNow(): Promise<rooms.RoomsAccount> {
+  const s = auth.sessionInfo();
+  if (s.mode !== "account" || !s.userId) throw new Error("Rooms need an account: sign in first.");
+  if (s.kind === "drive") {
+    const account = await roomsAuth.roomsAccount(s.userId);
+    await shareNameWithRooms(account, s.displayName);
+    return account;
+  }
+  const c = auth.getClient();
+  if (!c) throw new Error("Rooms need an account: sign in first.");
+  return { client: c, userId: s.userId };
+}
+
+/**
+ * A Drive account that moved from ByTune's server, until accounts close: uploads another computer
+ * still on an older ByTune made there since are brought in, sent up to Drive, then deleted there.
+ * After accounts close the old session is simply forgotten.
+ */
+async function catchUpWithServer(): Promise<void> {
+  const profile = auth.readProfile();
+  if (profile?.mode !== "account" || profile.kind !== "drive") return;
+  if (!accountsOpen()) {
+    if (profile.legacyUserId) await auth.dropLegacySession();
+    return;
+  }
+  // A Google sign-in that couldn't finish looking for its old ByTune account (the server was out of reach).
+  if (profile.lookForOld) await transition.serializeData(() => bringOldGoogleLibrary());
+  const legacyUserId = auth.readProfile()?.legacyUserId;
+  if (!legacyUserId) return;
+  // The old account's own session (a move), or the Google sign-in's on the server (a Google account's old one).
+  let legacy = auth.legacyAccount();
+  if (legacy?.userId !== legacyUserId) {
+    const viaGoogle = profile.userId ? await roomsAuth.currentRoomsAccount(profile.userId) : null;
+    legacy = viaGoogle?.userId === legacyUserId ? viaGoogle : null;
+  }
+  if (!legacy) return;
+  const server = legacy;
+  await transition.serializeData(async () => {
+    const brought = await sync.importLegacyExclusive(server.client, server.userId);
+    if (brought.length > 0) await sync.syncNowExclusive();
+    await sync.dropLegacyCopy(server.client, server.userId);
+  });
+}
+
+/**
+ * A Google account that also had a ByTune account (the old "Continue with Google" made one on
+ * ByTune's server), until accounts close: signing in with Google brings that library in, as a move
+ * does. The server is asked first, without signing in, whether there's one (migration 0007): someone
+ * new never touches it. On a yes, the Rooms sign-in lands in that old account; what's there is merged
+ * in, goes up to Drive, and only then goes from the server. Runs with data access held; until it has
+ * run once, each launch tries again.
+ */
+async function bringOldGoogleLibrary(): Promise<void> {
+  const profile = auth.readProfile();
+  if (profile?.mode !== "account" || profile.kind !== "drive" || !profile.userId || !accountsOpen()) return;
+  if (await auth.googleAccountHasLibrary(profile.userId.replace(/^google:/, ""))) {
+    const server = await roomsAuth.roomsAccount(profile.userId);
+    await auth.setOldAccount({ legacyUserId: server.userId });
+    const brought = await sync.importLegacyExclusive(server.client, server.userId);
+    if (brought.length > 0) await sync.syncNowExclusive();
+    await sync.dropLegacyCopy(server.client, server.userId);
+  }
+  await auth.setOldAccount({ lookForOld: undefined });
+}
+
+/** Dev builds only: a stand-in Google (sign-in and Drive) on this computer, for trying the flows without an account. */
+function useDevGoogle(): void {
+  const base = app.isPackaged ? "" : (process.env.BYTUNE_DEV_GOOGLE ?? "");
+  if (!/^http:\/\/127\.0\.0\.1:\d+$/.test(base)) return;
+  // No real browser opens: after a moment the stand-in answers as the person would (tests/fixtures/fake-google.mjs).
+  const approve = async (url: string): Promise<void> => {
+    await new Promise((r) => setTimeout(r, 2500));
+    const asked = new URL(url).searchParams;
+    const page = new URL("/approve", base);
+    for (const key of ["redirect_uri", "state", "code_challenge", "scope"]) page.searchParams.set(key, asked.get(key) ?? "");
+    const hop = await fetch(page, { redirect: "manual" });
+    const back = hop.headers.get("location");
+    if (back) await fetch(back);
+  };
+  google.configureForTest({ endpoints: { auth: `${base}/o/oauth2/v2/auth`, token: `${base}/token` }, clientId: "bytune-dev.apps.googleusercontent.com", clientSecret: "dev", open: approve });
+  drive.configureForTest({ api: `${base}/drive/v3`, upload: `${base}/upload/drive/v3` });
+  console.log("[bytune] dev: Google sign-in and Drive go to", base);
 }
 
 function registerIpc(): void {
@@ -771,6 +923,21 @@ function registerIpc(): void {
     if (typeof link !== "string" || link.length > 500) throw new Error("That isn't a link to a Spotify playlist.");
     return spotify.publicPlaylist(link);
   });
+  ipc.handle("apple:publicPlaylist", (_e, link: unknown) => {
+    if (typeof link !== "string" || link.length > 500) throw new Error("That isn't a link to an Apple Music playlist.");
+    return appleMusic.publicPlaylist(link);
+  });
+  ipc.handle("apple:status", () => appleMusic.appleStatus());
+  ipc.handle("apple:connect", () => appleMusic.connectAppleMusic(mainWindow));
+  ipc.handle("apple:disconnect", async () => {
+    await appleMusic.disconnectAppleMusic();
+    return appleMusic.appleStatus();
+  });
+  ipc.handle("apple:playlists", () => appleMusic.applePlaylists());
+  ipc.handle("apple:playlist", (_e, id: unknown) => {
+    if (typeof id !== "string" || !/^p\.[A-Za-z0-9]{1,64}$/.test(id)) throw new Error("Not an Apple Music playlist");
+    return appleMusic.applePlaylist(id);
+  });
   ipc.handle("match:song", (_e, song: unknown, prefer: unknown) => {
     const s = song as Record<string, unknown> | null;
     const text = (v: unknown, max: number): v is string => typeof v === "string" && v.length <= max;
@@ -856,13 +1023,20 @@ function registerIpc(): void {
   ipc.handle("data:scope", () => transition.serializeData(async () => transition.documentScope()));
   ipc.handle("data:read", (_e, name: string, scope: string) => {
     assertRendererStore(name);
-    return transition.serializeData(async () => transition.readForDocument(name, scope));
+    return transition.serializeData(async () => {
+      const value = transition.readForDocument(name, scope);
+      // The page now holds what sync last wrote to this store.
+      if (transition.isCurrentDocument(scope)) sync.noteRead(name);
+      return value;
+    });
   });
   ipc.handle("data:write", (_e, name: string, data: unknown, scope: string) => transition.serializeData(async () => {
     assertRendererStore(name);
-    if (await transition.writeForDocument(name, data, scope)) {
+    // A write made before the page read back a copy sync just pulled is merged with it, not written over it.
+    const settled = transition.isCurrentDocument(scope) ? sync.settleWrite(name, data) : data;
+    if (await transition.writeForDocument(name, settled, scope)) {
       sync.noteLocalWrite(String(name ?? ""));
-      if (name === "library") downloaded.noteLibrary(data);
+      if (name === "library") downloaded.noteLibrary(settled);
     }
   }));
   ipc.handle("app:resetData", () => transition.serializeData(async () => {
@@ -871,9 +1045,13 @@ function registerIpc(): void {
       await rooms.leaveRoom().catch(() => undefined);
       transition.invalidateResetDocuments();
       sync.resetSyncState();
+      await roomsAuth.signOut();
+      await google.signOut();
+      driveCloud = null;
+      rooms.forgetAccount();
       await auth.signOut();
       stats.resetStats();
-      await Promise.all([downloads.resetDownloads(), locallib.resetLocalLibrary(), spotify.forgetSpotify()]);
+      await Promise.all([downloads.resetDownloads(), locallib.resetLocalLibrary(), spotify.forgetSpotify(), appleMusic.forgetAppleMusic()]);
       await persist.resetAppData();
       downloaded.noteLibrary(null);
       // Approvals live in memory too — drop them and re-approve the default
@@ -998,16 +1176,9 @@ function registerIpc(): void {
     return true;
   });
 
-  // ---- Accounts (Supabase) + cloud backup ----
-  const emitAuthChanged = (): void => {
-    try {
-      mainWindow?.webContents.send("auth:changed", auth.sessionInfo());
-    } catch {
-      /* window gone */
-    }
-  };
-  ipc.handle("auth:getSession", () => auth.sessionInfo());
-  // ---- Accounts (Supabase) + cloud backup ----
+  // ---- Accounts (Google Drive, and ByTune's server until accounts close) + cloud backup ----
+  const emitAuthChanged = sendAuthChanged;
+  ipc.handle("auth:getSession", () => sessionView());
   /**
    * Sign in / sign up / Google sign-in share this path. Guest data migrates
    * ONLY into an account being created here (`isNewAccount`) — signing into an
@@ -1024,12 +1195,16 @@ function registerIpc(): void {
     const info = await authenticate();
     const migrateGuest = previous === "guest" && info.isNewAccount === true;
     await transition.changeOwner(info.userId ?? "guest", migrateGuest);
+    rooms.forgetAccount();
     if (previous !== info.userId) {
       sync.resetSyncState(info.userId ?? undefined);
       stats.reloadStore();
     }
     // Spotify is kept per owner (electron/spotify.ts); a guest's goes along with their library.
-    if (migrateGuest && info.userId) await spotify.moveGuestSpotify(info.userId);
+    if (migrateGuest && info.userId) {
+      await spotify.moveGuestSpotify(info.userId);
+      await appleMusic.moveAppleMusic("guest", info.userId);
+    }
     // The account's display name comes from the server (or one saved here while it couldn't take it goes up).
     await auth.syncDisplayName();
     await sync.syncNowExclusive().catch((err) => {
@@ -1043,7 +1218,115 @@ function registerIpc(): void {
   ipc.handle("auth:signUp", (_e, username: string, password: string, displayName: unknown) =>
     signIn(() => auth.signUp(username, password, text(displayName) ?? "")));
   ipc.handle("auth:signIn", (_e, username: string, password: string) => signIn(() => auth.signIn(username, password)));
-  ipc.handle("auth:signInGoogle", () => signIn(() => auth.signInGoogle()));
+  // The old ByTune account that signs in with Google, brought back to move it (OldAccountContent).
+  // ByTune accounts are closing, so one that doesn't exist yet isn't made: new people use Drive.
+  ipc.handle("auth:signInGoogle", () => signIn(async () => {
+    const info = await auth.signInGoogle();
+    if (info.isNewAccount) {
+      await auth.signOut();
+      throw new Error("No ByTune account uses that Google account. Go back and choose Continue with Google.");
+    }
+    return info;
+  }));
+
+  /**
+   * "Continue with Google": a Drive account, new or returning. Its library is whatever its Drive
+   * holds, and ByTune's server isn't involved (only Rooms ever signs in there). A guest's data
+   * merges in only for a brand-new account. Someone signed out of a ByTune account brings theirs
+   * through the old sign-in first, then moves it (auth:moveToDrive).
+   */
+  ipc.handle("auth:signInDrive", () => transition.serializeData(async () => {
+    await persist.drainWrites();
+    await rooms.leaveRoom().catch(() => undefined);
+    const previous = transition.currentOwner();
+    const { identity } = await google.signIn();
+    const userId = `google:${identity.sub}`;
+    const cloud = cloudFor(userId);
+    const inDrive = await cloud.hasData();
+    const migrateGuest = previous === "guest" && !inDrive;
+    const name =
+      (inDrive ? await cloud.name().catch(() => null) : null) ??
+      (migrateGuest ? auth.carriedGuestName() : null) ??
+      googleDisplayName(identity.name);
+    await auth.setDriveProfile({ userId, email: identity.email, displayName: name ?? undefined });
+    await transition.changeOwner(userId, migrateGuest);
+    rooms.forgetAccount();
+    if (previous !== userId) {
+      sync.resetSyncState(userId);
+      stats.reloadStore();
+    }
+    if (migrateGuest) {
+      await spotify.moveGuestSpotify(userId);
+      await appleMusic.moveAppleMusic("guest", userId);
+    }
+    await sync.syncNowExclusive().catch((err) => {
+      console.error("[bytune] first Drive sync failed:", err instanceof Error ? err.message : err);
+      sync.noteSyncFailure(err);
+    });
+    if (name && !inDrive) await cloud.setName(name).catch(() => undefined);
+    // A Google account that also had a ByTune account: that library comes in from ByTune's server too.
+    if (accountsOpen()) {
+      await auth.setOldAccount({ lookForOld: true });
+      await bringOldGoogleLibrary().catch((err) => console.warn("[bytune] old library on ByTune's server:", err instanceof Error ? err.message : err));
+    }
+    mainWindow?.webContents.reload();
+    return sessionView();
+  }));
+
+  /**
+   * The one-time move of a signed-in ByTune account to the person's Google Drive: the newest copy from
+   * ByTune's server comes down first, the Google sign-in happens in the browser, and this computer's
+   * library becomes the Drive account's as it is (nothing archived, Spotify and all). It goes up to
+   * Drive, merged with what another computer may have moved already, and only then is the copy on
+   * ByTune's server deleted. Cancelling the Google sign-in changes nothing.
+   */
+  ipc.handle("auth:moveToDrive", () => transition.serializeData(async () => {
+    const before = auth.sessionInfo();
+    if (before.mode !== "account" || before.kind !== "supabase") throw new Error("There's no ByTune account to move.");
+    await persist.drainWrites();
+    await rooms.leaveRoom().catch(() => undefined);
+    await sync.syncNowExclusive().catch((err) => console.warn("[bytune] last sync before the move:", err instanceof Error ? err.message : err));
+    const server = auth.legacyAccount();
+    const hint = auth.legacyEmail();
+    const { identity } = await google.signIn(hint ? { loginHint: hint } : {});
+    const userId = `google:${identity.sub}`;
+    const cloud = cloudFor(userId);
+    const remoteName = await cloud.name().catch(() => null);
+    const name = before.displayName ?? remoteName ?? googleDisplayName(identity.name);
+    const previousOwner = transition.currentOwner();
+    await auth.setDriveProfile({ userId, email: identity.email, displayName: name ?? undefined, legacyUserId: server?.userId });
+    await transition.adoptOwner(userId);
+    rooms.forgetAccount();
+    await spotify.moveSpotify(previousOwner, userId);
+    await appleMusic.moveAppleMusic(previousOwner, userId);
+    // Everything here counts as new to Drive: merged with whatever another computer moved already.
+    sync.resetSyncState(userId);
+    stats.reloadStore();
+    let upInDrive = false;
+    await sync.syncNowExclusive().then(
+      () => (upInDrive = true),
+      (err) => {
+        console.error("[bytune] first Drive sync failed:", err instanceof Error ? err.message : err);
+        sync.noteSyncFailure(err);
+      }
+    );
+    if (name && name !== remoteName) await cloud.setName(name).catch(() => undefined);
+    if (upInDrive && server) {
+      await sync.importLegacyExclusive(server.client, server.userId)
+        .then(async (brought) => {
+          // What that changed goes up first: the server copy only goes once Drive has it.
+          if (brought.length > 0) await sync.syncNowExclusive();
+          await sync.dropLegacyCopy(server.client, server.userId);
+        })
+        .catch((err) => console.warn("[bytune] copy on ByTune's server kept for now:", err instanceof Error ? err.message : err));
+    }
+    mainWindow?.webContents.reload();
+    return sessionView();
+  }));
+
+  /** The page's Cancel while Google sign-in waits for the browser. */
+  ipc.handle("auth:cancelGoogle", () => google.cancelSignIn());
+
   ipc.handle("auth:continueGuest", (_e, displayName: unknown) => transition.serializeData(async () => {
     // Checked before anything switches: a name that can't be kept stops the whole step.
     const name = normalizeDisplayName(text(displayName) ?? "");
@@ -1073,7 +1356,16 @@ function registerIpc(): void {
   });
   ipc.handle("auth:setUsername", (_e, username: string, displayName: unknown) => auth.setUsername(username, text(displayName)));
   ipc.handle("auth:skipUsername", (_e, displayName: unknown) => auth.skipUsernameClaim(text(displayName)));
-  ipc.handle("auth:setDisplayName", (_e, name: unknown) => auth.setDisplayName(text(name) ?? ""));
+  ipc.handle("auth:setDisplayName", async (_e, name: unknown) => {
+    const info = await auth.setDisplayName(text(name) ?? "");
+    // A Drive account's name is kept with its library in Drive, and in Rooms when it has been there.
+    if (info.kind === "drive" && info.userId && info.displayName) {
+      await currentDrive()?.setName(info.displayName).catch((err) => console.warn("[bytune] name to Drive:", err instanceof Error ? err.message : err));
+      const room = await roomsAuth.currentRoomsAccount(info.userId).catch(() => null);
+      if (room) await shareNameWithRooms(room, info.displayName);
+    }
+    return sessionView();
+  });
   ipc.handle("auth:signOut", () => transition.serializeData(async () => {
     await persist.drainWrites();
     await sync.syncNowExclusive().catch((err) => {
@@ -1081,6 +1373,12 @@ function registerIpc(): void {
       sync.noteSyncFailure(err);
     });
     await rooms.leaveRoom().catch(() => undefined);
+    if (auth.readProfile()?.kind === "drive") {
+      await roomsAuth.signOut();
+      await google.signOut();
+      driveCloud = null;
+    }
+    rooms.forgetAccount();
     const info = await auth.signOut();
     await transition.changeOwner("guest", false);
     sync.resetSyncState();
@@ -1182,9 +1480,8 @@ function queueOpen(paths: string[]): void {
   }, 300);
 }
 
-/** Audio files among launch arguments: Windows hands "Open with" files over this way. */
-const audioArgs = (argv: string[]): string[] =>
-  argv.slice(1).filter((a) => !a.startsWith("-") && !a.startsWith("bytune://") && isKnownAudio(a));
+/** Audio files among launch arguments: Windows and Linux hand "Open with" files over this way. */
+const audioArgs = (argv: string[]): string[] => audioFilesIn(argv.slice(1));
 
 const gotLock =
   process.env.BYTUNE_ALLOW_MULTI === "1" || app.requestSingleInstanceLock();
@@ -1267,7 +1564,10 @@ if (!gotLock) {
     pip.bindMainWindowGetter(() => mainWindow, showMainWindow);
     auth.registerProtocol();
     auth.initInstallMarker();
+    useDevGoogle();
     sync.bindClient(auth.getClient);
+    sync.bindDriveCloud(currentDrive);
+    rooms.bindRoomsAccount(roomsAccountNow);
     sync.bindRestoredNotifier((stores, seq) => {
       try {
         mainWindow?.webContents.send("sync:restored", { stores, seq });
@@ -1290,9 +1590,19 @@ if (!gotLock) {
       });
       // A room ByTune quit or crashed in is left; the page puts the listener's queue back.
       void rooms.recover().catch(() => undefined);
+      // A Drive account that moved: uploads an older ByTune made on ByTune's server since come in.
+      void catchUpWithServer().catch((err) => console.warn("[bytune] uploads from an older ByTune:", err instanceof Error ? err.message : err));
+      // Local Music covers cached the old way (a full-size copy per song) go to one small file per cover, once.
+      setTimeout(() => void locallib.upgradeArtCache().catch((err) => console.warn("[bytune] local covers:", err instanceof Error ? err.message : err)), 8000);
     });
-    // Back from sleep in a room: measure the clock again and catch up.
-    powerMonitor.on("resume", () => rooms.resync());
+    // Drive accounts notice another device's changes on their own (sync.ts): every few seconds while
+    // ByTune is the active window, less often behind other windows; becoming active looks right away.
+    sync.startWatching(() => !!mainWindow && !mainWindow.isDestroyed() && mainWindow.isFocused());
+    // Back from sleep in a room: measure the clock again and catch up. Drive looks for changes too.
+    powerMonitor.on("resume", () => {
+      rooms.resync();
+      sync.checkSoon();
+    });
     // Going to sleep (a closed lid too), or another macOS user taking the screen (#36): stop here, so
     // nothing plays or streams for nobody. Locking the screen and the screen saver keep the music.
     const pauseAway = (): void => menuWiring().sendCommand("pause-away");

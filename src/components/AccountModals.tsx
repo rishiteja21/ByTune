@@ -1,25 +1,24 @@
 /**
  * Guest delete-protection modal. Guests have no cloud backup, so "Reset app
  * data" must never be a one-click mistake: this explains what deletion means
- * for a guest and routes "Sign in" / "Create account" into onboarding
- * (preserving the data for migration), with a clearly separated destructive
- * escape hatch. Escape / backdrop click behave like "Keep my data".
+ * for a guest and routes "Back up with Google" into onboarding (preserving the
+ * data, which moves into the new account's Drive), with a clearly separated
+ * destructive escape hatch. Escape / backdrop click behave like "Keep my data".
  */
 import { useEffect, useRef } from "react";
 import { ShieldAlert } from "lucide-react";
+import { GoogleG } from "./GoogleMark";
 
 const btnBase =
   "w-full rounded-xl py-2.5 text-[13.5px] font-semibold transition-all duration-150 active:scale-[0.99] disabled:opacity-40 disabled:active:scale-100 select-none flex items-center justify-center gap-2";
 
 export function GuestDeleteModal({
   onClose,
-  onSignIn,
-  onCreateAccount,
+  onBackUp,
   onDeleteAnyway,
 }: {
   onClose: () => void;
-  onSignIn: () => void;
-  onCreateAccount: () => void;
+  onBackUp: () => void;
   onDeleteAnyway: () => void;
 }) {
   const panelRef = useRef<HTMLDivElement | null>(null);
@@ -63,18 +62,15 @@ export function GuestDeleteModal({
               You're using ByTune as a guest
             </h2>
             <p className="text-[13px] text-ink-dim mt-1 leading-relaxed">
-              Your data lives only on this PC. Deleting it now can't be undone. There's no cloud
-              backup without an account.
+              Your data lives only on this PC. Deleting it now can't be undone. Sign in with Google
+              and it's kept in your own Google Drive.
             </p>
           </div>
         </div>
 
         <div className="space-y-2">
-          <button onClick={onCreateAccount} className={`${btnBase} bg-primary text-on-primary hover:brightness-110`}>
-            Create account &amp; back up
-          </button>
-          <button onClick={onSignIn} className={`${btnBase} bg-panel border border-ink-hi/[0.09] hover:bg-ink-hi/[0.05] text-ink-hi`}>
-            Sign in
+          <button onClick={onBackUp} className={`${btnBase} bg-primary text-on-primary hover:brightness-110`}>
+            <GoogleG className="w-[16px] h-[16px]" /> Back up with Google
           </button>
           <button onClick={onClose} className={`${btnBase} bg-ink-hi/[0.06] hover:bg-ink-hi/[0.1] text-ink-hi`}>
             Keep my data

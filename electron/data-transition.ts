@@ -91,6 +91,18 @@ export async function changeOwner(next: string, migrateGuest: boolean): Promise<
   await persist.writeData("data-owner", { owner });
 }
 
+/**
+ * This computer's account data becomes `next`'s as it is, with nothing archived: the same person's
+ * library moving to a new kind of account (ByTune's server → their Google Drive).
+ */
+export async function adoptOwner(next: string): Promise<void> {
+  if (next === owner) return;
+  const previous = owner;
+  for (const [token, identity] of documents) if (identity === previous) documents.set(token, next);
+  owner = next;
+  await persist.writeData("data-owner", { owner });
+}
+
 export function invalidateResetDocuments(): void {
   generation = randomUUID();
   documents.clear();

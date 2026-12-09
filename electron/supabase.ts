@@ -18,7 +18,7 @@ import * as path from "path";
 import { createClient, type Session, type SupabaseClient } from "@supabase/supabase-js";
 import * as persist from "./persist";
 import { openSecret, sealSecret } from "./secrets";
-import { OAUTH_REDIRECT, SUPABASE_ANON_KEY, SUPABASE_URL, syntheticEmail } from "../src/lib/config";
+import { ACCOUNTS_CLOSE, accountsOpen, OAUTH_REDIRECT, SUPABASE_ANON_KEY, SUPABASE_URL, syntheticEmail } from "../src/lib/config";
 import {
   DISPLAY_NAME_MAX,
   displayNameProblem,
@@ -29,9 +29,22 @@ import {
 } from "../src/lib/account-validators";
 
 export type AuthMode = "guest" | "account";
+/**
+ * Where an account syncs: "drive" is a Google account whose library lives in its own Google Drive
+ * (google-auth.ts, cloud-drive.ts); "supabase" (or no kind, from before Drive) is a ByTune account
+ * on ByTune's server, which can move to Drive until accounts close (config.ts ACCOUNTS_CLOSE).
+ */
+export type AccountKind = "drive" | "supabase";
 export interface LocalProfile {
   mode: AuthMode;
+  kind?: AccountKind;
   userId?: string;
+  /** A Drive account's Google address, shown in Settings. */
+  email?: string;
+  /** A Drive account that moved from ByTune's server: the old account, read for late uploads until accounts close. */
+  legacyUserId?: string;
+  /** A Drive account that signed in with Google while accounts are open: its old ByTune account is still to be looked for. */
+  lookForOld?: boolean;
   username?: string;
   /** Google sign-ins start with an auto username until the user picks one. */
   pendingUsername?: boolean;
@@ -46,7 +59,13 @@ export interface LocalProfile {
 }
 export interface SessionInfo {
   mode: AuthMode | null;
+  /** An account's kind; null for guests and no one. */
+  kind?: AccountKind | null;
   userId: string | null;
+  /** A Drive account's Google address. */
+  email?: string | null;
+  /** A ByTune-server account still open: the last day it can move to Google Drive (YYYY-MM-DD). */
+  moveBy?: string;
   username: string | null;
   displayName?: string | null;
   /** Offered as the display name: a guest's own as they create an account, or a new Google account's. */
@@ -180,18 +199,120 @@ export function sessionInfo(): SessionInfo {
     return { mode: null, userId: null, username: null, displayName: null, freshInstall, ...(carriedName ? { suggestedDisplayName: carriedName } : {}) };
   }
   if (profile.mode === "guest") {
-    return { mode: "guest", userId: null, username: null, displayName: profile.displayName ?? null, freshInstall };
+    return { mode: "guest", kind: null, userId: null, username: null, displayName: profile.displayName ?? null, freshInstall };
+  }
+  if (profile.kind === "drive") {
+    return {
+      mode: "account",
+      kind: "drive",
+      userId: profile.userId ?? null,
+      email: profile.email ?? null,
+      username: null,
+      displayName: profile.displayName ?? null,
+      freshInstall,
+    };
   }
   const username = profile.username ?? null;
   return {
     mode: "account",
+    kind: "supabase",
     userId: currentSession?.user?.id ?? profile.userId ?? null,
+    // An account that signs in with Google: its address, so the move offers that same account.
+    email: legacyEmail(),
     username,
     displayName: profile.displayName ?? null,
     freshInstall,
+    ...(accountsOpen() ? { moveBy: ACCOUNTS_CLOSE } : {}),
     needsUsername: profile.pendingUsername === true,
     ...(profile.pendingUsername && profile.suggestedDisplayName ? { suggestedDisplayName: profile.suggestedDisplayName } : {}),
   };
+}
+
+/* ------------------------------------------------------------------ */
+/* Google Drive accounts                                               */
+/* ------------------------------------------------------------------ */
+
+/** The local profile for a Drive account just signed in (or moved to). A guest's carried name is used up. */
+export async function setDriveProfile(account: { userId: string; email: string; displayName?: string; legacyUserId?: string }): Promise<SessionInfo> {
+  carriedName = null;
+  const same = readProfile()?.userId === account.userId;
+  await writeProfile({
+    ...(same ? {} : { displayName: undefined }),
+    mode: "account",
+    kind: "drive",
+    userId: account.userId,
+    email: account.email,
+    ...(account.displayName ? { displayName: account.displayName } : {}),
+    legacyUserId: account.legacyUserId,
+    username: undefined,
+    pendingUsername: undefined,
+    suggestedDisplayName: undefined,
+    displayNamePending: undefined,
+  });
+  freshInstall = false;
+  return sessionInfo();
+}
+
+/** A guest's name (kept for a sign-up), offered as a new Drive account's display name. */
+export function carriedGuestName(): string | null {
+  return carriedName ?? (readProfile()?.mode === "guest" ? (readProfile()?.displayName ?? null) : null);
+}
+
+/** The Drive account's display name as another device left it: kept here when it differs. True when it changed. */
+export async function adoptDriveName(name: string): Promise<boolean> {
+  const profile = readProfile();
+  const clean = normalizeDisplayName(name);
+  if (profile?.mode !== "account" || profile.kind !== "drive" || !clean || displayNameProblem(clean) || clean === profile.displayName) return false;
+  await writeProfile({ mode: "account", displayName: clean });
+  return true;
+}
+
+/**
+ * The live session on ByTune's server, whoever it is for: a ByTune account still syncing there, or
+ * the old account a Drive account moved from (read for uploads from older ByTune versions).
+ */
+export function legacyAccount(): { client: SupabaseClient; userId: string } | null {
+  const session = currentSession;
+  if (!client || !session?.user?.id || !session.access_token) return null;
+  const expiresAt = typeof session.expires_at === "number" ? session.expires_at * 1000 : 0;
+  if (expiresAt && expiresAt <= Date.now()) return null;
+  return { client, userId: session.user.id };
+}
+
+/** A Drive account's old ByTune account, found through its Google sign-in, and whether it's still to be looked for. */
+export async function setOldAccount(patch: { legacyUserId?: string; lookForOld?: boolean }): Promise<void> {
+  const profile = readProfile();
+  if (profile?.mode !== "account" || profile.kind !== "drive") return;
+  await writeProfile({ mode: "account", ...patch });
+}
+
+/**
+ * Whether a Google account (its `sub`) made a ByTune account here with the old "Continue with Google"
+ * that still holds a library. Asked before any sign-in (supabase/migrations/0007), so someone without
+ * one never touches ByTune's server. Throws when the server can't answer.
+ */
+export async function googleAccountHasLibrary(googleSub: string): Promise<boolean> {
+  if (!cloudConfigured()) return false;
+  const { data, error } = await supabase().rpc("google_account_has_library", { p_sub: googleSub });
+  if (error) throw new Error(error.message);
+  return data === true;
+}
+
+/** The Google address of a ByTune account that signed in with Google: offered again at its move. */
+export function legacyEmail(): string | null {
+  const email = currentSession?.user?.email ?? "";
+  return email && !email.endsWith("@users.bytune.local") ? email : null;
+}
+
+/** Forgets the session on ByTune's server (after accounts close, or when a moved account is done with it). */
+export async function dropLegacySession(): Promise<void> {
+  try {
+    await client?.auth.signOut({ scope: "local" });
+  } catch {
+    /* offline: forgotten here anyway */
+  }
+  currentSession = null;
+  await persistSession(null);
 }
 
 /**
@@ -205,6 +326,9 @@ async function accountProfile(userId: string, patch: Partial<LocalProfile>): Pro
     ...(same ? {} : { displayName: undefined, displayNamePending: undefined, suggestedDisplayName: undefined }),
     ...patch,
     mode: "account",
+    kind: "supabase",
+    email: undefined,
+    legacyUserId: undefined,
     userId,
   });
 }
@@ -260,6 +384,11 @@ export async function setDisplayName(raw: string): Promise<SessionInfo> {
     await writeProfile({ mode: "guest", displayName: name });
     return sessionInfo();
   }
+  // A Drive account keeps its name with its library (main.ts sends it to Drive).
+  if (profile?.mode === "account" && profile.kind === "drive") {
+    await writeProfile({ mode: "account", displayName: name });
+    return sessionInfo();
+  }
   const userId = authenticatedUserId();
   if (profile?.mode !== "account" || !userId) throw new Error("Sign in again to change your display name.");
   await pushDisplayName(userId, name);
@@ -275,7 +404,7 @@ export async function setDisplayName(raw: string): Promise<SessionInfo> {
 export async function syncDisplayName(): Promise<boolean> {
   const profile = readProfile();
   const userId = authenticatedUserId();
-  if (profile?.mode !== "account" || !userId) return false;
+  if (profile?.mode !== "account" || profile.kind === "drive" || !userId) return false;
   try {
     if (profile.displayNamePending && profile.displayName) {
       await pushDisplayName(userId, profile.displayName);

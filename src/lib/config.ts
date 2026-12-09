@@ -13,6 +13,26 @@
 export const SUPABASE_URL = (typeof process === "undefined" ? undefined : process.env.BYTUNE_SUPABASE_URL) ?? "";
 export const SUPABASE_ANON_KEY = (typeof process === "undefined" ? undefined : process.env.BYTUNE_SUPABASE_KEY) ?? "";
 
+/**
+ * ByTune's Google sign-in for Drive sync: an OAuth client of type "Desktop app", baked in at build
+ * time from BYTUNE_GOOGLE_CLIENT_ID / BYTUNE_GOOGLE_CLIENT_SECRET like the Supabase project. Google
+ * treats a desktop app's client secret as public (every copy of the app carries it); PKCE is what
+ * protects each sign-in (electron/google-auth.ts).
+ */
+export const GOOGLE_CLIENT_ID = (typeof process === "undefined" ? undefined : process.env.BYTUNE_GOOGLE_CLIENT_ID) ?? "";
+export const GOOGLE_CLIENT_SECRET = (typeof process === "undefined" ? undefined : process.env.BYTUNE_GOOGLE_CLIENT_SECRET) ?? "";
+
+/**
+ * The last day ByTune's own accounts (username or Google through ByTune's server) keep syncing.
+ * Until then they can move their library to Google Drive with one sign-in; after it, ByTune stops
+ * using its server for sync and the old sign-in goes away. 60 days after 1.3.0, the Drive release (2026-12-10).
+ */
+export const ACCOUNTS_CLOSE = "2027-02-08";
+export const accountsOpen = (now = Date.now()): boolean => now < Date.parse(`${ACCOUNTS_CLOSE}T23:59:59Z`);
+
+/** Connect Apple Music stays hidden until it's tried with a paid plan; adding a playlist by its link works without it. */
+export const APPLE_MUSIC_CONNECT = false;
+
 /** Deep-link scheme used for the Google OAuth redirect back into the app. */
 export const OAUTH_PROTOCOL = "bytune";
 export const OAUTH_REDIRECT = "bytune://oauth/callback";
