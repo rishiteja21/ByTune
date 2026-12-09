@@ -1293,6 +1293,15 @@ if (!gotLock) {
     });
     // Back from sleep in a room: measure the clock again and catch up.
     powerMonitor.on("resume", () => rooms.resync());
+    // Fast User Switching: the renderer keeps playing for a session nobody is
+    // looking at, still streaming and buffering. Pause, never auto-resume — the
+    // user comes back to a paused song. `pause`, not `play-pause`: a stray
+    // toggle here must never start music. macOS-only event.
+    if (isMac) {
+      powerMonitor.on("user-did-resign-active", () => {
+        if (menuState.playing) menuWiring().sendCommand("pause");
+      });
+    }
     void downloads.defaultDownloadDir().then(approveDir);
     try {
       approveDir(downloads.exportDownloadDir());
