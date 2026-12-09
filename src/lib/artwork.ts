@@ -11,6 +11,12 @@
  */
 
 /**
+ * ByTune's own sleeves (SVG data: URLs) → their smooth pictures (blob: URLs), filled by lib/smoothCovers
+ * once made. Here, not there, so this module stays free of React (the sync code bundles it on its own).
+ */
+export const smoothSleeves = new Map<string, string>();
+
+/**
  * Scheme gate for artwork URLs. Thumb strings come from cloud rows and
  * backups (hostile data in a compromised-account / shared-backup scenario);
  * only web image, data, blob and the app's own localart schemes may reach an
@@ -26,7 +32,8 @@ export function upgradeArtwork(url: string | null | undefined, target = 544): st
   let out = url.trim();
   if (!out || !artworkUrlOk(out)) return "";
   // An image carried whole (a playlist's own cover): its encoded bytes can spell "50x50" by chance.
-  if (/^data:/i.test(out)) return out;
+  // ByTune's own sleeves show as their smooth pictures once made (lib/smoothCovers).
+  if (/^data:/i.test(out)) return smoothSleeves.get(out) ?? out;
 
   // Sparse 150px/50px sizes → full 500px art (the largest such rendition).
   out = out.replace(/150x150|50x50/g, "500x500");

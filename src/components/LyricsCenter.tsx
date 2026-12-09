@@ -12,6 +12,8 @@ import { LyricsView } from "./SyncedLyrics";
 import { usePlayer } from "../stores/player";
 import { useUI } from "../stores/ui";
 import { useArtworkPalette } from "../lib/palette";
+import { DitherGlow } from "./DitherGlow";
+import { rgbOf } from "../lib/ditherGlow";
 import { useLyricsOffset } from "../lib/lyricsOffset";
 import { LyricsTiming } from "./LyricsTiming";
 import type { LyricsResult, Track } from "../types";
@@ -84,12 +86,18 @@ export function LyricsCenter() {
       className="group relative flex-1 min-h-0 rounded-2xl overflow-hidden animate-fade-in"
       style={{ background: `rgb(${palette.background})` }}
     >
-      {/* Subtle artwork-coloured blobs over the palette floor. */}
-      <div
+      {/* Subtle artwork-coloured blobs over the palette floor, one solid picture with it (DitherGlow):
+          as see-through CSS gradients they stepped a shade at a time. */}
+      <DitherGlow
         className="absolute -inset-[10%] pointer-events-none"
-        style={{
-          background: `radial-gradient(46% 40% at 24% 18%, rgb(${palette.accent} / 0.16), transparent 70%),
-                       radial-gradient(42% 38% at 78% 82%, rgb(${palette.wash} / 0.22), transparent 68%)`,
+        clip="parent"
+        spec={{
+          blur: 0,
+          base: rgbOf(palette.background),
+          under: [
+            { kind: "radial", cx: 0.78, cy: 0.82, rx: 0.42, ry: 0.38, stops: [{ at: 0, color: rgbOf(palette.wash), alpha: 0.22 }, { at: 0.68, color: rgbOf(palette.wash), alpha: 0 }] },
+            { kind: "radial", cx: 0.24, cy: 0.18, rx: 0.46, ry: 0.4, stops: [{ at: 0, color: rgbOf(palette.accent), alpha: 0.16 }, { at: 0.7, color: rgbOf(palette.accent), alpha: 0 }] },
+          ],
         }}
       />
 

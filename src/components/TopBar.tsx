@@ -30,7 +30,7 @@ import { withSearchRows } from "../../electron/ytm";
 import { reloadHomeFeed } from "../lib/recs/feed";
 import { searchPageOnce } from "../lib/searchOnce";
 import { browseMenuItems, trackMenuItems } from "../lib/trackActions";
-import { shownName, useSession } from "../lib/session";
+import { avatarSeed, shownName, useSession } from "../lib/session";
 import { isMac } from "../lib/platform";
 import { avatarFor } from "../lib/avatar";
 import { useSettings } from "../stores/settings";
@@ -40,13 +40,14 @@ import { useRecents } from "../stores/recents";
 import { recentLine, useRecentItems, type RecentItem } from "../stores/recentItems";
 import type { SearchSuggestion } from "../types";
 import { Artwork, ExplicitBadge } from "./primitives";
-import { lightOf } from "./RowLight";
 import { FitText } from "./FitText";
-import { useMenuLight } from "./ContextMenu";
+import { MENU_SHADOW, useMenuLight } from "./ContextMenu";
 import { StreakChip } from "./Streak";
 import { useUpdates } from "../lib/updates";
 import brandLogo from "../assets/brand/bytune-logo.svg";
 import brandText from "../assets/brand/bytune-Text.svg";
+import { GlassBackdrop, useGlassDrawn } from "./GlassBackdrop";
+import { SoftShadow } from "./SoftShadow";
 
 /** A recent search as the rich row it was picked from: it plays or opens the same way, and moves back to the top. */
 const asSuggestion = (r: RecentItem): SearchSuggestion =>
@@ -78,7 +79,7 @@ function BrandHeader() {
 }
 
 /**
- * A newer ByTune: Update (downloads it on Windows, opens the download page on a Mac), its progress,
+ * A newer ByTune: Update (downloads it on Windows and Linux, opens the download page on a Mac), its progress,
  * then Restart to update. Only there while there's one; a failed download sends you to Settings › About.
  */
 function UpdateChip() {
@@ -109,10 +110,12 @@ function UpdateChip() {
 function Avatar({ onClick, active }: { onClick: () => void; active?: boolean }) {
   const mode = useSession((s) => s.mode);
   const username = useSession((s) => s.username);
+  const email = useSession((s) => s.email ?? null);
+  const userId = useSession((s) => s.userId);
   const displayName = useSession((s) => s.displayName);
   const photo = useSettings((s) => s.profilePhoto);
   // Your own photo, else the first letter of the display name (an account without one yet: its username's).
-  const { color, letter } = avatarFor(mode, username, shownName({ mode, username, displayName }));
+  const { color, letter } = avatarFor(mode, avatarSeed({ username, email, userId }), shownName({ mode, username, displayName }));
   return (
     // isolate: the photo's glow sits behind the button, never behind the bar.
     <span className="avatar-wrap relative isolate grid place-items-center">
@@ -187,6 +190,7 @@ export function CaptionButtons() {
 }
 
 export function TopBar() {
+  const glassDrawn = useGlassDrawn();
   const query = useUI((s) => s.searchQuery);
   const setQuery = useUI((s) => s.setSearchQuery);
   const view = useUI((s) => s.view);
@@ -401,8 +405,9 @@ export function TopBar() {
     <div
       className={`app-drag relative h-[68px] shrink-0 flex items-center gap-3 chrome-glass z-20 ${
         isMac ? "pl-[84px]" : "pl-3"
-      }`}
+      }${glassDrawn ? " glass-drawn" : ""}`}
     >
+      <GlassBackdrop recipe="chrome" />
       {/* Left cluster — brand flush to the edge, then a hairline divider so the
           logo reads as separate from the history + refresh controls (Spotify's
           top-bar model: 32px circular buttons, 16px glyphs). */}
@@ -508,11 +513,12 @@ export function TopBar() {
           {fieldFocused && suggestOpen && suggests.length > 0 && (
             <div
               ref={suggestListRef}
-              className="menu absolute left-0 right-0 top-full mt-2 z-50 max-h-[min(600px,calc(100vh_-_88px))] overflow-y-auto"
+              className="menu absolute left-0 right-0 top-full mt-2 z-50 max-h-[min(600px,calc(100vh_-_88px))]"
               style={{ "--menu-origin": "top center" } as React.CSSProperties}
               role="listbox"
               aria-label="Search suggestions"
             >
+              <SoftShadow shadows={MENU_SHADOW} radius={16} />
               <div className="menu-list" {...suggestLight.track}>
               {suggestLight.light}
               <button
@@ -532,7 +538,7 @@ export function TopBar() {
                     data-active={activeIdx === i + 1}
                     data-menu-row=""
                     // The dropdown's light takes on this row's cover, as the song lists do.
-                    data-light={s.thumb ? lightOf(s.thumb) : undefined}
+                    data-light={s.thumb || undefined}
                     onMouseDown={(e) => e.preventDefault()}
                     onClick={() => openSuggestion(s)}
                     onContextMenu={(e) => openSuggestionMenu(e, s)}
@@ -597,23 +603,25 @@ export function TopBar() {
               button at the end clears them all. */}
           {historyOpen && (
             <div
-              className="menu absolute left-0 right-0 top-full mt-2 z-50 max-h-[354px] overflow-y-auto"
+              className="menu absolute left-0 right-0 top-full mt-2 z-50 max-h-[354px]"
               style={{ "--menu-origin": "top center" } as React.CSSProperties}
               role="listbox"
               aria-label="Recent searches"
             >
+              <SoftShadow shadows={MENU_SHADOW} radius={16} />
+              {/* The heading scrolls with the list, which scrolls (not the sheet: its shadow sits outside it). */}
+              <div className="menu-list" {...recentLight.track}>
+              {recentLight.light}
               <div className="flex items-center pl-2.5 h-10">
                 <span className="text-[15px] font-bold text-ink-hi">Recent searches</span>
               </div>
-              <div className="menu-list" {...recentLight.track}>
-              {recentLight.light}
               {recentItems.map((r) => {
                 const s = asSuggestion(r);
                 return (
                   <div
                     key={`${r.kind}:${r.id}`}
                     data-menu-row=""
-                    data-light={r.thumb ? lightOf(r.thumb) : undefined}
+                    data-light={r.thumb || undefined}
                     /* Whole row is the click target: the inner button only spans
                        its content height, so the rest of the highlighted row
                        showed the arrow cursor and ate clicks. */

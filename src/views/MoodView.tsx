@@ -12,7 +12,8 @@ import { browseMenuItems, trackMenuItems } from "../lib/trackActions";
 import { usePlayer } from "../stores/player";
 import { useUI, type MenuItem } from "../stores/ui";
 import type { Album, Artist, MoodPage, PlaylistCard, Track } from "../types";
-import { MOOD_BROWSE_ID, moodByParams, tone } from "./ExploreView";
+import { MOOD_BROWSE_ID, moodByParams, tone, ToneBackdrop } from "./ExploreView";
+import { SoftShadow } from "../components/SoftShadow";
 
 /**
  * A mood or genre's own page (Explore → a card), ByTune's way. YouTube
@@ -26,6 +27,9 @@ import { MOOD_BROWSE_ID, moodByParams, tone } from "./ExploreView";
  */
 
 const TTL_MS = 3_600_000;
+/** An album record's and its sleeve's shadows (index.css .rw-disc, .rw-sleeve), drawn without rings. */
+export const RW_DISC_SHADOW = [{ x: 0, y: 10, blur: 22, alpha: 0.5 }];
+export const RW_SLEEVE_SHADOW = [{ x: 0, y: 12, blur: 26, alpha: 0.55 }];
 /** The mix draws on the category's first playlists: YouTube's own featured ones. */
 const MIX_SOURCES = 3;
 const UP_FIRST = 10;
@@ -85,6 +89,8 @@ function Turntable({ title, section, color, cover, mix, mixing }: { title: strin
 
   return (
     <header className="tt" style={tone(color)}>
+      {/* .tt's light: CSS's 150deg diagonal, 46% → 10%, under a glow of 90% 120% at 0.7 to 62%. */}
+      <ToneBackdrop color={color} angle={150} from={0.46} to={0.1} glow={{ rx: 0.9, ry: 1.2, alpha: 0.7, end: 0.62 }} />
       <div className="tt-text">
         {section && <span className="tt-eyebrow">{section}</span>}
         <h1 className="tt-title font-display">{title}</h1>
@@ -104,6 +110,7 @@ function Turntable({ title, section, color, cover, mix, mixing }: { title: strin
       </div>
       <div className={`tt-deck ${spinning ? "is-spinning" : ""}`} aria-hidden>
         <div className="tt-record">
+          <SoftShadow shadows={[{ x: 0, y: 30, blur: 60, alpha: 0.6 }]} radius="circle" />
           {cover && (
             <span className="tt-label">
               <img key={cover} src={cover} alt="" draggable={false} onError={(e) => (e.currentTarget.style.visibility = "hidden")} />
@@ -165,11 +172,15 @@ function RecordWall({ albums }: { albums: Album[] }) {
           >
             <span className="rw-art" aria-hidden>
               <span className="rw-disc">
+                <SoftShadow shadows={RW_DISC_SHADOW} radius="circle" />
                 <span className="rw-label">
                   <img src={a.thumb} alt="" draggable={false} />
                 </span>
               </span>
-              <img className="rw-sleeve" src={a.thumb} alt="" draggable={false} />
+              <span className="rw-sleeve">
+                <SoftShadow shadows={RW_SLEEVE_SHADOW} radius={5} />
+                <img src={a.thumb} alt="" draggable={false} />
+              </span>
             </span>
             <FitText lines={2} text={shortTitle(a.title)} full={a.title} className="mt-3 text-[14px] font-semibold text-ink-hi leading-snug" />
             <FitText text={a.artist} className="text-[13px] text-ink-dim" />

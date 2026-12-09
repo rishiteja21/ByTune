@@ -16,6 +16,7 @@ import { fmtTime, PAGE_TITLE_SIZE, shortTitle, titleSource, titleStep } from "..
 import { FitText } from "../components/FitText";
 import { pageColors, useArtworkPalette } from "../lib/palette";
 import { upgradeArtwork } from "../lib/artwork";
+import { HERO_SHADE, PageShade } from "../components/PlaylistHero";
 import { queueAlbum } from "../lib/album";
 import { usePlayer, useTrackPlayback } from "../stores/player";
 import { useUI } from "../stores/ui";
@@ -111,16 +112,7 @@ export function AlbumView({ albumId }: { albumId: string }) {
               <Disc3 className="w-12 h-12 text-ink-hi/30" />
             </div>
           )}
-          <div
-            className="absolute inset-0"
-            style={{
-              background: `linear-gradient(to bottom,
-                rgb(var(--page-bg) / 0.20) 0%,
-                rgb(var(--page-bg) / 0.45) 50%,
-                rgb(var(--page-bg) / 0.90) 80%,
-                rgb(var(--page-bg)) 100%)`,
-            }}
-          />
+          <PageShade color={pagePalette.background} stops={HERO_SHADE} bare={!album.thumb} />
         </div>
 
         <div className="relative flex flex-col items-center text-center px-8 pt-[240px] pb-2">

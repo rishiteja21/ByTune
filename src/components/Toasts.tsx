@@ -1,6 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { AlertTriangle, Check, Info, X } from "lucide-react";
 import { useUI, type Toast } from "../stores/ui";
+import { DitherGlow } from "./DitherGlow";
+import { SoftShadow } from "./SoftShadow";
+import { rgbOf, type GlowPaint } from "../lib/ditherGlow";
 
 const KIND_STYLES = {
   info: {
@@ -32,6 +35,30 @@ const KIND_STYLES = {
     glow: "251 191 36",
   },
 } as const;
+
+/** The capsule's shadows (index.css .toast-beacon), drawn without rings (components/SoftShadow). */
+const TOAST_SHADOW = [
+  { x: 0, y: 2, blur: 8, alpha: 0.35 },
+  { x: 0, y: 24, blur: 56, spread: -12, alpha: 0.85 },
+];
+
+/**
+ * The kind-coloured ambience round a capsule, drawn as the light it adds (lib/ditherGlow): see-through,
+ * it stepped a shade at a time. It was radial-gradient(closest-side, colour 20%, transparent) 20px
+ * round the capsule, blurred 16px; on a box 52px round it (.toast-glow), this is that blur's falloff
+ * across the capsule's height.
+ */
+const GLOW_FALLOFF = [[0, 0.71], [0.1, 0.68], [0.2, 0.59], [0.3, 0.47], [0.4, 0.34], [0.5, 0.22], [0.6, 0.13], [0.7, 0.064], [0.8, 0.028], [0.9, 0.01], [1, 0]] as const;
+const glowPaint = (color: string, strength: number): GlowPaint[] => [
+  {
+    kind: "radial",
+    cx: 0.5,
+    cy: 0.5,
+    rx: 0.5,
+    ry: 0.5,
+    stops: GLOW_FALLOFF.map(([at, f]) => ({ at, color: rgbOf(color), alpha: 0.2 * strength * f })),
+  },
+];
 
 /** Countdown ring geometry — r=16.75 on the 36px badge viewBox. Must match
     the `to` value of the toast-ring keyframes in index.css. */
@@ -95,17 +122,14 @@ function ToastCard({ toast, onDone }: { toast: Toast; onDone: () => void }) {
       onMouseLeave={() => setHover(false)}
       role="status"
     >
-      {/* kind-coloured ambience blooming behind the glass */}
-      <div
-        aria-hidden
-        className="absolute -inset-5 rounded-full blur-lg pointer-events-none transition-opacity duration-500"
-        style={{
-          background: `radial-gradient(closest-side, rgb(${glow} / 0.20), transparent)`,
-          opacity: hover ? 1 : 0.5,
-        }}
-      />
+      {/* kind-coloured ambience blooming behind the glass: half strength, full while hovered (a crossfade,
+          as CSS opacity would thin the drawn light's dither) */}
+      <DitherGlow className="toast-glow" style={{ opacity: hover ? 0 : 1 }} spec={{ blur: 0, under: glowPaint(glow, 0.5), add: true }} />
+      <DitherGlow className="toast-glow" style={{ opacity: hover ? 1 : 0 }} spec={{ blur: 0, under: glowPaint(glow, 1), add: true }} />
       <div className={toast.kind === "error" ? "toast-shake" : undefined}>
-        <div className="relative flex items-center gap-3 rounded-full toast-beacon pl-1.5 pr-2 py-1.5 overflow-hidden min-w-[320px] max-w-[440px] transition-transform duration-300 hover:scale-[1.015]">
+        {/* The capsule clips its sheen, so its shadow sits on a shell around it (and scales with it). */}
+        <div className="toast-shell relative isolate rounded-full transition-transform duration-300 hover:scale-[1.015]">
+        <div className="relative flex items-center gap-3 rounded-full toast-beacon pl-1.5 pr-2 py-1.5 overflow-hidden min-w-[320px] max-w-[440px]">
           {/* one-shot light sweep on arrival */}
           <span
             aria-hidden
@@ -143,6 +167,8 @@ function ToastCard({ toast, onDone }: { toast: Toast; onDone: () => void }) {
           >
             <X className="w-3.5 h-3.5" />
           </button>
+        </div>
+        <SoftShadow shadows={TOAST_SHADOW} radius="circle" />
         </div>
       </div>
     </div>

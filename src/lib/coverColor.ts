@@ -70,6 +70,15 @@ const encode = (c: number): number => {
   return Math.round(Math.max(0, Math.min(1, v)) * 255);
 };
 
+/** CSS color-mix(in oklab, a share, b): `share` of a (0..1), as sRGB 0..255, unrounded. */
+export function mixOklab(a: readonly [number, number, number], b: readonly [number, number, number], share: number): Rgb {
+  const p = linearToOklab(TO_LINEAR[a[0]], TO_LINEAR[a[1]], TO_LINEAR[a[2]]);
+  const q = linearToOklab(TO_LINEAR[b[0]], TO_LINEAR[b[1]], TO_LINEAR[b[2]]);
+  const lin = oklabToLinear(p[0] * share + q[0] * (1 - share), p[1] * share + q[1] * (1 - share), p[2] * share + q[2] * (1 - share));
+  const enc = (c: number): number => Math.max(0, Math.min(1, c <= 0.0031308 ? 12.92 * c : 1.055 * c ** (1 / 2.4) - 0.055)) * 255;
+  return [enc(lin[0]), enc(lin[1]), enc(lin[2])];
+}
+
 /** An OKLCH colour as sRGB, its chroma lowered until it fits (dark colours can't be very colourful). */
 export function lchToRgb({ l, c, h }: Lch): Rgb {
   const rad = (h * Math.PI) / 180;

@@ -10,9 +10,11 @@
  * this keeps the angles. With reduced motion it holds still. Without animation frames (tests) it
  * renders, still.
  */
-import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useRef, useState } from "react";
 import { DRUM, PER_RING, RINGS, STEP, frontTile, type DrumCover } from "../lib/coverDrum";
 import { visualActivity } from "../lib/visualActivity";
+import { DitherGlow } from "./DitherGlow";
+import type { GlowSpec } from "../lib/ditherGlow";
 
 /** Each ring's own pace, degrees a second, alternating like the walls' rows (one per ring). */
 const PACE = [4.2, -3.1, 3.6, -2.7, 3.9];
@@ -21,13 +23,37 @@ const MID = Math.floor(RINGS / 2);
 /** Rings start half a place apart, like bricks. */
 const START = (r: number): number => (r % 2) * (STEP / 2);
 
-const bg = (src: string): CSSProperties => ({ backgroundImage: `url(${JSON.stringify(src)})` });
+/*
+ * The page behind the drum, drawn (lib/ditherGlow): see-through, its fades stepped one shade at a time.
+ * The ground is the window's #0a0a0a (index.html's body), its top and foot melting into black, solid.
+ * The light is the lit cover blurred (110px, saturate 1.3) at half strength in its box (.ob-light-box),
+ * melting away with the ground, drawn as the light it adds over it. The drum fades out over the same
+ * melt (index.css .ob-stage-in).
+ */
+const GROUND = [10, 10, 10] as const;
+const BLACK = [0, 0, 0] as const;
+/** The melt down the window: black at the top, clear from 16% to 70%, black at the foot. */
+const MELT = [[0, 1], [0.16, 0], [0.7, 0], [1, 1]] as const;
+const GROUND_SPEC: GlowSpec = {
+  blur: 0,
+  base: GROUND,
+  over: [{ kind: "linear", angle: 180, stops: MELT.map(([at, alpha]) => ({ at, color: BLACK, alpha })) }],
+};
+const LIGHT: Omit<GlowSpec, "src"> = {
+  blur: 110,
+  saturate: 1.3,
+  fit: "cover",
+  opacity: 0.5,
+  fade: MELT.map(([y, a]) => [y, 1 - a] as const),
+  add: GROUND,
+};
 
 export function CoverDrum({ turn, busy }: { turn: number; busy: boolean }) {
   /** The middle ring's front cover, and one the pointer rests on (it wins). */
   const [front, setFront] = useState<DrumCover>(() => DRUM[MID][frontTile(START(MID))]);
   const [hover, setHover] = useState<DrumCover | null>(null);
   const drumRef = useRef<HTMLDivElement>(null);
+  const lightBox = useRef<HTMLSpanElement>(null);
   const ringRefs = useRef<Array<HTMLDivElement | null>>([]);
   const live = useRef({ turn, busy, notch: 0, dragging: false, rollingUntil: 0, fingers: 1 });
   const leaving = useRef(0);
@@ -235,9 +261,21 @@ export function CoverDrum({ turn, busy }: { turn: number; busy: boolean }) {
   return (
     <>
       <div aria-hidden className="ob-light">
-        <span className={`ob-light-art${glow.on === "a" ? " is-on" : ""}`} style={glow.a ? bg(glow.a) : undefined} />
-        <span className={`ob-light-art${glow.on === "b" ? " is-on" : ""}`} style={glow.b ? bg(glow.b) : undefined} />
-        <div className="cover-glow-grain" />
+        <DitherGlow className="ob-ground" spec={GROUND_SPEC} />
+        <span ref={lightBox} className="ob-light-box" />
+        {(["a", "b"] as const).map((k) =>
+          glow[k] ? (
+            <DitherGlow
+              key={k}
+              className={`ob-light-art${glow.on === k ? " is-on" : ""}`}
+              clip="parent"
+              coverAt={{ el: lightBox }}
+              spec={{ ...LIGHT, src: glow[k] }}
+            />
+          ) : (
+            <span key={k} className="ob-light-art" />
+          )
+        )}
       </div>
       <div aria-hidden className="ob-stage">
         <div className="ob-stage-in">

@@ -154,7 +154,7 @@ export function RemotePlaylistView({ playlistId }: { playlistId: string }) {
 
   return (
     <div className="page-tint -mt-5" style={pageColors(pagePalette)}>
-      <PlaylistHero thumb={page.thumb} title={page.title} credit={page.credit} meta={page.meta}>
+      <PlaylistHero thumb={page.thumb} shade={pagePalette.background} title={page.title} credit={page.credit} meta={page.meta}>
         <button onClick={() => play(true)} disabled={!tracks.length} title="Shuffle" aria-label="Shuffle" className={HERO_ROUND}>
           <Shuffle className="w-[18px] h-[18px]" />
         </button>

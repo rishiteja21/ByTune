@@ -14,6 +14,7 @@ import { fmtTime, shortTitle, titleStep } from "../lib/format";
 import { FitText } from "../components/FitText";
 import { pageColors, useArtworkPalette } from "../lib/palette";
 import { upgradeArtwork } from "../lib/artwork";
+import { PageShade } from "../components/PlaylistHero";
 import { useLibrary } from "../stores/library";
 import { usePlayer, useTrackPlayback } from "../stores/player";
 import { useUI } from "../stores/ui";
@@ -252,15 +253,15 @@ export function ArtistView({ artistId }: { artistId: string }) {
           ) : (
             <div className="w-full h-full bg-ink-hi/[0.04]" />
           )}
-          <div
-            className="absolute inset-0"
-            style={{
-              background: `linear-gradient(to bottom,
-                rgb(var(--page-bg) / 0.25) 0%,
-                rgb(var(--page-bg) / 0.45) 55%,
-                rgb(var(--page-bg) / 0.88) 82%,
-                rgb(var(--page-bg)) 100%)`,
-            }}
+          <PageShade
+            color={pagePalette.background}
+            stops={[
+              [0, 0.25],
+              [0.55, 0.45],
+              [0.82, 0.88],
+              [1, 1],
+            ]}
+            bare={!artist.thumb}
           />
         </div>
 

@@ -7,6 +7,7 @@ import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { ZoomIn, ZoomOut } from "lucide-react";
 import { create } from "zustand";
 import { Btn } from "./primitives";
+import { SHEET_SHADOW, SoftShadow } from "./SoftShadow";
 
 /** What to keep, in the picture's own pixels: the square from (x, y), `size` a side. */
 export interface CropRect {
@@ -97,7 +98,8 @@ function Frame({ req }: { req: CropRequest }) {
       }}
     >
       <div className="absolute inset-0 bg-black/55 backdrop-blur-[3px]" aria-hidden />
-      <div role="dialog" aria-modal="true" aria-label={req.title} className="relative w-[min(340px,calc(100vw-48px))] rounded-2xl glass-strong p-6 animate-pop-in">
+      <div role="dialog" aria-modal="true" aria-label={req.title} className="relative isolate w-[min(340px,calc(100vw-48px))] rounded-2xl glass-strong p-6 animate-pop-in">
+        <SoftShadow shadows={SHEET_SHADOW} radius={16} />
         <h2 className="font-display text-lg font-bold tracking-tight text-ink-hi">{req.title}</h2>
         <p className="text-[13px] text-ink-dim mt-1.5">Drag to move it, zoom to frame the part you want.</p>
         <div

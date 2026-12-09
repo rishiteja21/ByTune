@@ -6,6 +6,7 @@ import { Btn } from "./primitives";
 import { FitText } from "./FitText";
 import { shortTitle } from "../lib/format";
 import { addSongsToPlaylists } from "../lib/devicePlaylists";
+import { SHEET_SHADOW, SoftShadow } from "./SoftShadow";
 
 /**
  * "Add to playlists": tick any number of your playlists and add the song(s)
@@ -70,8 +71,9 @@ export function PlaylistPicker() {
         aria-modal="true"
         aria-label="Add to playlists"
         tabIndex={-1}
-        className="relative w-[min(420px,calc(100vw-48px))] rounded-2xl glass-strong p-6 animate-pop-in"
+        className="relative isolate w-[min(420px,calc(100vw-48px))] rounded-2xl glass-strong p-6 animate-pop-in"
       >
+        <SoftShadow shadows={SHEET_SHADOW} radius={16} />
         <h2 className="font-display text-lg font-bold tracking-tight text-ink-hi">Add to playlists</h2>
         <p className="text-[13px] text-ink-dim mt-1.5 [overflow-wrap:anywhere]">Choose where {what} should go.</p>
         <div className="mt-4 max-h-[50vh] overflow-y-auto -mx-2 space-y-0.5">

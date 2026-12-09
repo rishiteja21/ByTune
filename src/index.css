@@ -137,8 +137,10 @@ body {
    0.5px hairline (GLASS_EDGE_COLOR: white @ 0.10), Highlight.Default's inset
    white line, and the 24px drop the rest of the shadow stack expects. */
 .glass {
+  /* The white highlight as one even wash at the old sheen's mean: see-through, its 165deg fade
+     (0.045 to 0.015) stepped a shade at a time over whatever was behind. */
   background:
-    linear-gradient(165deg, rgba(255, 255, 255, 0.045), rgba(255, 255, 255, 0.015) 55%),
+    linear-gradient(rgba(255, 255, 255, 0.023), rgba(255, 255, 255, 0.023)),
     rgba(18, 18, 18, 0.40);
   border: 0.5px solid rgba(255, 255, 255, 0.10);
   backdrop-filter: blur(20px) saturate(150%);
@@ -156,9 +158,13 @@ body {
    a harmless enhancement; at 0.98 even white-on-black text underneath is
    ~2% — far under perception — so nothing underneath is ever readable. */
 .glass-strong {
-  background:
-    linear-gradient(165deg, rgba(255, 255, 255, 0.045), rgba(255, 255, 255, 0.015) 55%),
-    rgba(17, 17, 19, 0.98);
+  /* The sheen mixed into the sheet (solid, so Chromium dithers it: see-through over the sheet it
+     stepped a shade at a time); 0.98 was solid to the eye already. */
+  background: linear-gradient(
+    165deg,
+    color-mix(in srgb, #fff 4.5%, rgb(17 17 19)),
+    color-mix(in srgb, #fff 1.5%, rgb(17 17 19)) 55%
+  );
   border: 0.5px solid rgba(255, 255, 255, 0.10);
   backdrop-filter: blur(28px) saturate(150%);
   -webkit-backdrop-filter: blur(28px) saturate(150%);
@@ -171,10 +177,24 @@ body {
    is SOLID — the exact same colour as the search field's bg-panel — wearing
    the popup chrome (highlight gradient, hairline, edge light, float shadow)
    on top, so they match the floating menus without any transparency. */
+/* A sheet's big shadow drawn without rings (SoftShadow SHEET_SHADOW), the CSS one dropped once it shows;
+   the move card scrolls, so its shadow sits on a shell around it. */
+.glass-strong:has(> .soft-shadow.is-ready),
+.mv-shell:has(> .soft-shadow.is-ready) > .glass-strong {
+  box-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.32);
+}
+.mv-shell {
+  position: relative;
+  isolation: isolate;
+  border-radius: 24px;
+}
 .glass-strong-solid {
-  background:
-    linear-gradient(165deg, rgba(255, 255, 255, 0.045), rgba(255, 255, 255, 0.015) 55%),
-    rgb(var(--panel));
+  /* The sheen mixed into the sheet, solid (see .glass-strong). */
+  background: linear-gradient(
+    165deg,
+    color-mix(in srgb, #fff 4.5%, rgb(var(--panel))),
+    color-mix(in srgb, #fff 1.5%, rgb(var(--panel))) 55%
+  );
   border: 0.5px solid rgba(255, 255, 255, 0.10);
   box-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.32), 0 24px 64px -16px rgba(0, 0, 0, 0.75);
 }
@@ -187,22 +207,24 @@ body {
    cover. It unfolds from the corner it was opened at; a row's own menu slides out from that row. */
 .menu {
   --menu-ease: cubic-bezier(0.2, 0.9, 0.3, 1);
-  padding: 6px;
   border-radius: 16px;
-  background:
-    linear-gradient(180deg, rgb(255 255 255 / 0.035), rgb(255 255 255 / 0) 72px),
-    rgb(24 24 27);
+  /* The top's sheen mixed into the sheet: solid, so Chromium dithers it (see-through it stepped). */
+  background: linear-gradient(180deg, color-mix(in srgb, #fff 3.5%, rgb(24 24 27)), rgb(24 24 27) 72px);
   box-shadow:
     inset 0 0 0 1px rgb(255 255 255 / 0.075),
     inset 0 1px 0 rgb(255 255 255 / 0.05),
     0 22px 50px -14px rgb(0 0 0 / 0.78),
     0 3px 10px rgb(0 0 0 / 0.35);
   color: rgb(var(--ink-hi));
-  overscroll-behavior: contain;
-  scrollbar-width: thin;
-  scrollbar-color: rgb(255 255 255 / 0.18) transparent;
   transform-origin: var(--menu-origin, top left);
   animation: menu-open 170ms var(--menu-ease) both;
+}
+/* Its shadow drawn without rings (SoftShadow: the 0 22px 50px -14px at 0.78; the small one stays CSS). */
+.menu:has(> .soft-shadow.is-ready) {
+  box-shadow:
+    inset 0 0 0 1px rgb(255 255 255 / 0.075),
+    inset 0 1px 0 rgb(255 255 255 / 0.05),
+    0 3px 10px rgb(0 0 0 / 0.35);
 }
 .menu.is-above {
   animation-name: menu-open-up;
@@ -225,8 +247,17 @@ body {
 @keyframes menu-slide-left {
   from { opacity: 0; transform: translateX(6px); }
 }
+/* The list scrolls, not the sheet: the sheet's shadow (SoftShadow) sits outside it, which a scrolling
+   sheet would clip. It takes the sheet's height limit and corners. */
 .menu-list {
   position: relative;
+  padding: 6px;
+  max-height: inherit;
+  overflow-y: auto;
+  border-radius: inherit;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: rgb(255 255 255 / 0.18) transparent;
 }
 .menu-light {
   position: absolute;
@@ -438,19 +469,14 @@ body {
   gap: 12px;
   padding: 6px 8px 8px;
 }
-.menu-subject::before {
-  content: "";
+/* Drawn as added light (CoverLight): blurred 30px, saturate 1.6, fading out down its box. */
+.menu-subject-light {
   position: absolute;
   z-index: -1;
   top: -6px;
   left: -6px;
   right: -6px;
   height: 128px;
-  background: var(--light) center / 100% 100% no-repeat;
-  filter: blur(30px) saturate(1.6);
-  opacity: 0.32;
-  -webkit-mask-image: linear-gradient(to bottom, #000 20%, transparent);
-  mask-image: linear-gradient(to bottom, #000 20%, transparent);
   pointer-events: none;
 }
 .menu-subject-title,
@@ -507,9 +533,144 @@ body {
   -webkit-backdrop-filter: blur(24px) saturate(140%);
 }
 
+/* The side panels' and top bar's glass, drawn (components/GlassBackdrop): the picture is the glass,
+   so no blur and no fill of its own (the fill is only what shows before the picture is up). The
+   picture sits under the panel's content, and the pill's top highlight goes back over it. */
+.glass-pill.glass-drawn,
+.chrome-glass.glass-drawn {
+  position: relative;
+  isolation: isolate;
+  background: #0b0b0c;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+.glass-backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+}
+.glass-pill.glass-drawn::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.5);
+  pointer-events: none;
+}
+
 /* iOS 26-style fade under the top bar: content dissolves into chrome */
 .top-fade {
   background: linear-gradient(180deg, rgba(0, 0, 0, 0.92), rgba(0, 0, 0, 0.55) 45%, transparent);
+}
+
+/* An outer box-shadow drawn without rings (components/SoftShadow): its picture, under the element's
+   content and over what's behind it. The element drops its CSS shadow once this shows
+   (:has(> .soft-shadow.is-ready)). */
+.soft-shadow {
+  position: absolute;
+  z-index: -1;
+  pointer-events: none;
+  background: center / 100% 100% no-repeat;
+}
+/* A glow is a live canvas (DitherGlow) over its element's box. */
+.soft-shadow.is-live {
+  inset: 0;
+}
+/* The elements that carry one: each its own stacking context (its shadow stays with it), and the
+   CSS shadow left to its rings and hairlines once the drawn one shows. */
+.xc-disc,
+.xc-sleeve,
+.xc-show,
+.tt-record,
+.side-disc,
+.rw-disc,
+.rw-sleeve,
+.mv-drive,
+.rp-share,
+.rp-share-shell,
+.cover-wall-tile,
+.st-id-tile,
+.st-id-avatar-shell {
+  isolation: isolate;
+}
+.mv-drive,
+.rp-share,
+.rp-share-shell,
+.cover-wall-tile,
+.st-id-tile,
+.st-id-avatar-shell {
+  position: relative;
+}
+.rp-share-shell {
+  border-radius: 18px;
+}
+.xc-sleeve > img,
+.xc-show > img,
+.rw-sleeve > img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: inherit;
+}
+.xc-disc:has(> .soft-shadow.is-ready) {
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.09), inset 0 0 0 6px rgb(0 0 0 / 0.25);
+}
+.xc-sleeve:has(> .soft-shadow.is-ready),
+.xc-show:has(> .soft-shadow.is-ready) {
+  box-shadow: 0 0 0 1px rgb(255 255 255 / 0.1);
+}
+.tt-record:has(> .soft-shadow.is-ready) {
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.08), inset 0 0 0 12px rgb(0 0 0 / 0.25);
+}
+.side-disc:has(> .soft-shadow.is-ready) {
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.08);
+}
+.rw-disc:has(> .soft-shadow.is-ready) {
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.07);
+}
+.rw-sleeve:has(> .soft-shadow.is-ready) {
+  box-shadow: 0 0 0 1px rgb(255 255 255 / 0.08);
+}
+.mv-cover:has(> .soft-shadow.is-ready) {
+  box-shadow: 0 0 0 0.5px rgb(255 255 255 / 0.12);
+}
+.mv-drive:has(> .soft-shadow.is-ready) {
+  box-shadow: none;
+}
+.rp-share:has(> .soft-shadow.is-ready) {
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.07);
+}
+.rp-share-shell:has(> .soft-shadow.is-ready) > .rp-share-preview {
+  box-shadow: 0 0 0 1px rgb(255 255 255 / 0.06);
+}
+.cover-wall-tile:has(> .soft-shadow.is-ready),
+.st-id-tile:has(> .soft-shadow.is-ready) {
+  box-shadow: none;
+}
+/* The account photo clips, so its shadow sits on a shell; the ring round a letter stays. */
+.st-id-avatar-shell:has(> .soft-shadow.is-ready) > .st-id-avatar {
+  box-shadow: 0 0 0 4px rgb(255 255 255 / 0.06);
+}
+.st-id-avatar-shell:has(> .soft-shadow.is-ready) > .st-id-avatar.has-photo {
+  box-shadow: none;
+}
+
+/* A category's light (ToneBackdrop) under a card's content, and its hairline back over the picture. */
+.tone-bg,
+.tone-edge {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+}
+.tone-edge {
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.06);
+}
+.xc-card:hover .tone-edge {
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.12);
 }
 
 /* Page tint — an album, playlist or artist page wearing its cover's colours.
@@ -529,8 +690,10 @@ body {
 .page-tint > :first-child {
   overflow: clip visible;
 }
-.page-tint > :first-child::after {
-  content: "";
+/* Drawn by PageShade (in the header's cover box), solid with the panel's colour mixed in: a see-through
+   fade blended onto the panel in 8 bits stepped a shade at a time. (The panel's glow, CoverGlow, stays
+   off these pages, so the panel here is its plain colour.) */
+.page-fade {
   position: absolute;
   top: 100%;
   left: 0;
@@ -538,7 +701,6 @@ body {
   height: 360px;
   z-index: -1;
   pointer-events: none;
-  background: linear-gradient(to bottom, rgb(var(--page-bg)), rgb(var(--page-bg) / 0.55) 45%, rgb(var(--page-bg) / 0));
 }
 /* The view wrapper of such a page fills the panel, so the page can too. */
 .view-page:has(> .page-tint) {
@@ -562,24 +724,19 @@ main {
 }
 
 /* The middle panel's glow (components/CoverGlow): the cover blurred into light
-   across the top, fading down into the panel. The mask carries the fade (and
-   the grain with it), so nothing ever ends on a hard horizontal edge. */
+   across the top, fading down into the panel, so nothing ever ends on a hard
+   horizontal edge. Blur, colour, fade and its 0.9 strength are drawn solid over
+   the panel's colour (components/DitherGlow): a CSS blur and mask stepped one
+   shade at a time, and so did blending a see-through glow onto the panel. */
 .cover-glow {
   overflow: hidden;
-  -webkit-mask-image: linear-gradient(to bottom, black 0%, rgb(0 0 0 / 0.78) 30%, rgb(0 0 0 / 0.36) 62%, transparent 100%);
-  mask-image: linear-gradient(to bottom, black 0%, rgb(0 0 0 / 0.78) 30%, rgb(0 0 0 / 0.36) 62%, transparent 100%);
 }
 /* Stretched to the band rather than cropped: blurred this far, all of a
    cover's colours show, each where it sits on the cover. Bigger than the band
-   so the blur's soft edge stays out of sight. The filter is inline: its
-   brightness follows the cover. */
+   so the blur's soft edge stays out of sight. */
 .cover-glow-art {
   position: absolute;
   inset: -30%;
-  background-position: center;
-  background-size: 100% 100%;
-  background-repeat: no-repeat;
-  opacity: 0.9;
   animation: cover-glow-in 600ms ease both;
 }
 .cover-glow-out {
@@ -587,27 +744,23 @@ main {
 }
 @keyframes cover-glow-in {
   from { opacity: 0; }
-  to { opacity: 0.9; }
 }
 @keyframes cover-glow-out {
-  from { opacity: 0.9; }
   to { opacity: 0; }
 }
-/* Fine grain over the glow: no banding in its long, dark fade. */
-.cover-glow-grain {
-  position: absolute;
-  inset: 0;
-  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix type='matrix' values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 0.035 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E") repeat;
-}
 
-/* Frosted search band — rendered by App at panel level (see App.tsx for why
-   it lives outside the scroller). Pure backdrop blur, no painted colour, so
-   the page's artwork-tint wash shows through untinted. Its opacity rides
+/* The search page's band — rendered by App at panel level (see App.tsx for
+   why it lives outside the scroller): the panel's colour and its glow drawn
+   again, so the rows scrolling up slip out of sight under the filter pills,
+   softly at its foot. A backdrop blur here re-blurred the glow, and a blur's
+   output carries no dither: it stepped a shade at a time. Its opacity rides
    the view scroller's timeline: invisible at the top of the list, fully
-   painted after ~48px of scroll — no JS state to desync. */
+   there after ~48px of scroll — no JS state to desync. */
 .search-band {
-  backdrop-filter: blur(24px) saturate(150%);
-  -webkit-backdrop-filter: blur(24px) saturate(150%);
+  overflow: hidden;
+  background: rgb(var(--surface));
+  -webkit-mask-image: linear-gradient(#000 calc(100% - 16px), transparent);
+  mask-image: linear-gradient(#000 calc(100% - 16px), transparent);
   opacity: 0;
   animation: sticky-backdrop-in linear both;
   animation-timeline: --view-scroll;
@@ -791,7 +944,14 @@ body.bytune-dragging * {
 .ly-letter {
   display: inline-block;
 }
+/* Mid-sweep a piece is painted through its letters (background-clip: text), and
+   a background stops at the box: the padding makes room for what reaches past it
+   (a g's tail, a j's hook, marks over a line), the margin gives it back so nothing
+   moves, and clicks pass through to the line. SweptVoice measures inside it. */
 .ly-unit {
+  padding: 0.25em;
+  margin: -0.25em;
+  pointer-events: none;
   color: rgb(var(--ink-hi) / var(--ly-tail));
 }
 .ly-unit[data-ink="lit"] {
@@ -827,7 +987,9 @@ body.bytune-dragging * {
 }
 .ly-backing-inner {
   min-height: 0;
-  overflow: hidden;
+  /* Folds with the row, but open it keeps the letters that reach past its box. */
+  overflow: clip;
+  overflow-clip-margin: 0.25em;
   font-size: calc(23em / 34);
   line-height: calc(29 / 23);
   opacity: 0;
@@ -988,29 +1150,20 @@ body.bytune-dragging * {
   from { transform: rotate(-7deg) translateY(0); filter: brightness(0.6) saturate(1.15); }
   to { transform: rotate(-7deg) translateY(130px); filter: brightness(0.3) saturate(0.9); }
 }
-/* Darker on the text's side, and the foot melting into the panel. */
-.cover-wall-shade {
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  background:
-    linear-gradient(to top, rgb(var(--surface)) 0%, rgb(var(--surface) / 0.9) 16%, rgb(var(--surface) / 0.4) 48%, rgb(var(--surface) / 0.08) 100%),
-    radial-gradient(110% 95% at 0% 100%, rgb(0 0 0 / 0.55), transparent 62%);
-}
-.collection-hero .cover-glow-grain {
-  z-index: -1;
-}
-/* A service's own colour (Spotify's green on its pages), as light rising from the lower left behind
-   the words. It fades out before the header's foot, so it never meets the page below. */
+/* The shade: darker on the text's side, and the foot melting into the panel. A service's own colour
+   (Spotify's green on its pages), as light rising from the lower left behind the words, gone before
+   the header's foot. Both are drawn by DitherGlow (in CollectionHero): with no wall, together with the
+   header's colour as one solid picture (.collection-bg); over a wall, see-through, the light screened. */
+.cover-wall-shade,
+.collection-bg,
 .collection-light {
   position: absolute;
   inset: 0;
   z-index: -1;
   pointer-events: none;
-  background: radial-gradient(55% 80% at 10% 82%, color-mix(in srgb, var(--collection-light) 34%, transparent), transparent 72%);
+}
+.collection-light.is-over-wall {
   mix-blend-mode: screen;
-  -webkit-mask-image: linear-gradient(to top, transparent 0, #000 120px);
-  mask-image: linear-gradient(to top, transparent 0, #000 120px);
 }
 .collection-hero-text > * {
   animation: rise-in 560ms var(--ease-enter) both;
@@ -1046,10 +1199,15 @@ body.bytune-dragging * {
 .stack-sleeve {
   position: absolute;
   inset: 13%;
+  isolation: isolate;
   border-radius: 12px;
   background: rgb(var(--panel)) center / cover no-repeat;
   box-shadow: 0 14px 34px rgb(0 0 0 / 0.5), inset 0 0 0 1px rgb(255 255 255 / 0.06);
   transition: transform 460ms var(--ease-enter);
+}
+/* Its shadow drawn without rings (SoftShadow, the same 0 14px 34px at 0.5) once shown. */
+.stack-sleeve:has(> .soft-shadow.is-ready) {
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.06);
 }
 .stack-sleeve.s1 { transform: rotate(-7deg) translateX(-9%); }
 .stack-sleeve.s2 { transform: rotate(7deg) translateX(9%); }
@@ -1062,11 +1220,10 @@ body.bytune-dragging * {
 .stack-card:hover .stack-sleeve.s2,
 .stack-card:focus-within .stack-sleeve.s2,
 .stack-card.is-lit .stack-sleeve.s2 { transform: rotate(14deg) translate(22%, 1%); }
+/* The cover blurred (28px, saturate 1.6) into light under the stack: drawn with a dither (DitherGlow). */
 .stack-light {
   position: absolute;
   inset: 22% 8% 0;
-  background: center / 100% 100% no-repeat;
-  filter: blur(28px) saturate(1.6);
   opacity: 0;
   transform: translateY(8%) scale(0.9);
   transition: opacity 460ms var(--ease-enter), transform 460ms var(--ease-enter);
@@ -1074,7 +1231,7 @@ body.bytune-dragging * {
 }
 .stack-card:hover .stack-light,
 .stack-card:focus-within .stack-light,
-.stack-card.is-lit .stack-light { opacity: 0.6; transform: translateY(14%) scale(1); }
+.stack-card.is-lit .stack-light { opacity: 1; transform: translateY(14%) scale(1); }
 .stack-card.is-lit .stack-open { box-shadow: 0 0 0 2px rgb(var(--accent) / 0.6); }
 /* The Play button sits on the top sleeve's corner, not the card's. */
 .stack-play {
@@ -1219,23 +1376,23 @@ body.bytune-dragging * {
 .group:focus-visible > .tl-hover {
   opacity: 1;
 }
-.tl-light::before,
-.tl-playing::before,
-.tl-hover::before,
-.menu-light.is-lit::before {
-  content: "";
+/* The paint (CoverLight, in RowLight): the cover blurred 30px, saturate 1.7, stretched across the row
+   and past it, as light added to what's under it (a CSS blur stepped one shade at a time). */
+.cover-light {
   position: absolute;
   inset: -45% -8%;
-  background: var(--light) center / 100% 100% no-repeat;
-  filter: blur(30px) saturate(1.7);
-  opacity: 0.4;
+  pointer-events: none;
 }
-.tl-playing::before {
-  opacity: 0.22;
+.menu-light:not(.is-lit) .cover-light {
+  display: none;
+}
+/* Drawn at 0.34 (its strength is in the drawing, CoverLight), breathing between 0.22 and that. */
+.tl-playing .cover-light {
+  opacity: 0.647;
   animation: tl-breathe 3.2s ease-in-out infinite;
 }
 @keyframes tl-breathe {
-  50% { opacity: 0.34; }
+  50% { opacity: 1; }
 }
 .tl-row {
   position: relative;
@@ -1247,7 +1404,7 @@ html.reduce-motion .cover-wall-rows,
 html.reduce-motion .cover-wall-row,
 html.reduce-motion .collection-hero-text > *,
 html.reduce-motion .stack-card,
-html.reduce-motion .tl-playing::before {
+html.reduce-motion .tl-playing .cover-light {
   animation: none;
 }
 
@@ -1525,16 +1682,28 @@ input[type="range"].slider.mp-slider:active::-webkit-slider-thumb {
    .glass-strong so they float over any surface; the JSX adds a kind-coloured
    ambience glow behind them. */
 .toast-beacon {
-  background:
-    linear-gradient(165deg, rgba(54, 54, 58, 0.98), rgba(20, 20, 22, 0.98));
+  /* Solid, so Chromium dithers the gradient (at 0.98 it stepped a shade at a time, and the page behind
+     never showed through anyway). */
+  background: linear-gradient(165deg, rgb(54 54 58), rgb(20 20 22));
   border: 0.5px solid rgba(255, 255, 255, 0.14);
-  backdrop-filter: blur(30px) saturate(160%);
-  -webkit-backdrop-filter: blur(30px) saturate(160%);
   box-shadow:
     inset 0 0.5px 0 rgba(255, 255, 255, 0.30),
     inset 0 -0.5px 0 rgba(255, 255, 255, 0.05),
     0 2px 8px rgba(0, 0, 0, 0.35),
     0 24px 56px -12px rgba(0, 0, 0, 0.85);
+}
+/* Its drop shadows drawn without rings (SoftShadow on .toast-shell), only the hairlines left here. */
+.toast-shell:has(> .soft-shadow.is-ready) > .toast-beacon {
+  box-shadow:
+    inset 0 0.5px 0 rgba(255, 255, 255, 0.30),
+    inset 0 -0.5px 0 rgba(255, 255, 255, 0.05);
+}
+/* The kind-coloured ambience (drawn as light added), 52px round the capsule: at rest, or hovered. */
+.toast-glow {
+  position: absolute;
+  inset: -52px;
+  pointer-events: none;
+  transition: opacity 500ms;
 }
 
 /* Arrival: falls from under the top bar with a blur that resolves and a
@@ -3623,27 +3792,34 @@ html.noglass .chrome-glass {
 /* ---- The drum ----
    The right of the window, clear of the column. A tile is sized by the window; the
    drum's radius follows from twelve tiles and their gaps round each ring. */
-/* The light: the lit cover, blurred, behind the drum (a collection page's glow). Its layer,
-   with the grain that keeps the long fade from banding, spans the whole window. */
+/* The page behind the drum (CoverDrum): the ground, the whole window melting into black at its
+   top and foot, and the light, the lit cover blurred (110px, saturate 1.3) in its box behind the
+   drum (a collection page's glow), drawn across the window as the light it adds. Both are drawn
+   with a dither (DitherGlow), so their long fades don't band. */
 .ob-light {
   position: absolute;
   inset: 0;
   z-index: 0;
   pointer-events: none;
 }
+.ob-ground,
 .ob-light-art {
+  position: absolute;
+  inset: 0;
+}
+.ob-light-box {
   position: absolute;
   top: 10%;
   bottom: 10%;
   left: calc(var(--ob-gutter) + 500px);
   right: 4%;
-  background: center / cover no-repeat;
-  filter: blur(110px) saturate(1.3);
+}
+.ob-light-art {
   opacity: 0;
   transition: opacity 1.6s var(--ob-ease);
 }
 .ob-light-art.is-on {
-  opacity: 0.5;
+  opacity: 1;
 }
 .ob-stage {
   position: absolute;
@@ -3678,19 +3854,16 @@ html.noglass .chrome-glass {
     rgb(var(--base) / 0) calc(50% + var(--r) * 0.99)
   );
 }
-/* Top and foot melt into the dark across the whole window, so the drum comes out of it. */
-.ob-stage::after {
-  z-index: 1;
-  content: "";
-  position: absolute;
-  inset: 0 0 0 calc(-1 * (var(--ob-gutter) + 430px));
-  background: linear-gradient(to bottom, rgb(var(--base)) 0%, rgb(var(--base) / 0) 16%, rgb(var(--base) / 0) 70%, rgb(var(--base)) 100%);
-}
+/* Top and foot melt into the dark across the whole window, so the drum comes out of it: the drum
+   fades out, and the light behind it is drawn with the same melt (CoverDrum's LIGHT, solid: a
+   see-through melt over the light stepped one shade at a time). */
 .ob-stage-in {
   position: absolute;
   inset: 0;
   perspective: 1800px;
   animation: ob-drum-in 1.6s var(--ob-ease) 0.1s both;
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0%, #000 16%, #000 70%, transparent 100%);
+  mask-image: linear-gradient(to bottom, transparent 0%, #000 16%, #000 70%, transparent 100%);
 }
 @keyframes ob-drum-in {
   from {
@@ -4233,9 +4406,8 @@ html.platform-mac .ob-headline {
   border-radius: 16px;
   text-align: left;
   aspect-ratio: 16 / 10;
-  background:
-    radial-gradient(110% 95% at 0% 0%, color-mix(in oklab, var(--xc) 72%, transparent) 0%, transparent 64%),
-    linear-gradient(155deg, color-mix(in oklab, var(--xc) 48%, #08080a) 0%, color-mix(in oklab, var(--xc) 16%, #08080a) 100%);
+  /* Under its light (ToneBackdrop draws the colour's glow and diagonal), until it's drawn. */
+  background: #08080a;
   box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.06);
   transition: box-shadow 0.25s ease, transform 0.25s ease;
 }
@@ -4394,9 +4566,8 @@ html.platform-mac .ob-headline {
   border-radius: 22px;
   overflow: hidden;
   isolation: isolate;
-  background:
-    radial-gradient(90% 120% at 0% 0%, color-mix(in oklab, var(--xc) 70%, transparent), transparent 62%),
-    linear-gradient(150deg, color-mix(in oklab, var(--xc) 46%, #08080a), color-mix(in oklab, var(--xc) 10%, #08080a));
+  /* Under its light (ToneBackdrop, in MoodView), until it's drawn. */
+  background: #08080a;
   box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.06);
 }
 .tt-text {
@@ -4758,8 +4929,8 @@ html.reduce-motion .crate-sleeve {
   /* Sides only: the main row and the streak band each pad their own height. */
   padding: 0 40px;
   border-radius: 26px;
-  /* Under the wash — and all there is when the top song has no cover. */
-  background: radial-gradient(120% 130% at 100% 0%, rgb(var(--rp-a) / 0.55), transparent 65%), #0e0e11;
+  /* Under the light (.rp-hero-bg draws the colour, the cover and the dark side), until it's drawn. */
+  background: #0e0e11;
   box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.07);
 }
 /* The glow: the top song's cover, blurred into light around the record (it
@@ -4775,11 +4946,17 @@ html.reduce-motion .crate-sleeve {
   width: 170%;
   height: 170%;
   max-width: none;
-  object-fit: cover;
-  opacity: 0.85;
   transform: translate(-50%, -50%);
-  /* Lifted a little, so even a dark cover makes a lit core rather than a dim smudge. */
-  filter: blur(64px) saturate(1.7) brightness(1.25);
+  /* Only where the light sits: the hero's own picture (.rp-hero-bg, DitherGlow in ReplayView) draws the
+     cover there, blurred 64px, saturate 1.7, lifted a little (brightness 1.25), at 0.85. */
+  pointer-events: none;
+}
+/* The hero's colour, its cover's light and the dark side for the words, as one solid picture: as CSS
+   layers (a gradient, a blur, a see-through shade) each stepped a shade at a time. */
+.rp-hero-bg {
+  position: absolute;
+  inset: 0;
+  z-index: -2;
   pointer-events: none;
   animation: rp-glow-in 1s ease-out both;
 }
@@ -4788,16 +4965,7 @@ html.reduce-motion .crate-sleeve {
     opacity: 0;
   }
 }
-/* The dark side for the words, and a fine grain so the glow reads as print. */
-.rp-hero::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  background:
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix type='matrix' values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 0.05 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E") repeat,
-    linear-gradient(90deg, rgb(12 12 14 / 0.88), rgb(12 12 14 / 0.55) 42%, rgb(12 12 14 / 0) 72%);
-}
+/* The dark side for the words. (A CSS gradient: Chromium dithers those, so no grain is needed.) */
 .rp-hero-main {
   display: flex;
   flex: 1 1 auto;
@@ -5020,6 +5188,36 @@ html.reduce-motion .crate-sleeve {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 16px;
 }
+/* A card on a shell that carries its hover glow (SoftShadow, the light the glow adds): the card clips its
+   own content, so the glow, outside it, sits beside it. The card fills the shell. */
+.rp-shell,
+.xc-shell {
+  position: relative;
+  isolation: isolate;
+}
+/* (A button doesn't stretch to its block parent: say so.) */
+.rp-shell > .rp-card {
+  width: 100%;
+  height: 100%;
+}
+.xc-shell > .xc-card {
+  width: 100%;
+}
+.rp-glow,
+.xc-glow {
+  opacity: 0;
+  transition: opacity 0.25s ease;
+}
+.rp-card:hover ~ .rp-glow,
+.xc-card:hover ~ .xc-glow {
+  opacity: 1;
+}
+.rp-shell:has(> .soft-shadow[data-drawn]) > .rp-card:hover {
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.1);
+}
+.xc-shell:has(> .soft-shadow[data-drawn]) > .xc-card:hover {
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.12);
+}
 .rp-cards > :only-child {
   grid-column: 1 / -1;
 }
@@ -5090,15 +5288,18 @@ html.reduce-motion .crate-sleeve {
   padding: 22px 24px;
   border-radius: 20px;
   text-align: left;
-  background: linear-gradient(155deg, rgb(var(--c) / 0.55), rgb(var(--c) / 0.1) 72%), #121214;
+  isolation: isolate;
+  /* Under its light (.rp-card-bg, CardLight in ReplayView), until it's drawn. */
+  background: #121214;
   box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.06);
   transition: transform 0.25s ease, box-shadow 0.25s ease;
 }
 /* The top artist's card: dark, with their photo glowing behind the portrait (see .rp-wash). */
 .rp-card.rp-card-photo {
-  isolation: isolate;
   background: #141416;
 }
+/* Only where the photo's light sits: the card's own picture (.rp-card-bg) draws it, blurred 46px,
+   saturate 1.6, at 0.7. */
 .rp-card-glow {
   position: absolute;
   left: -14%;
@@ -5107,9 +5308,13 @@ html.reduce-motion .crate-sleeve {
   width: 78%;
   aspect-ratio: 1;
   max-width: none;
-  object-fit: cover;
-  opacity: 0.7;
-  filter: blur(46px) saturate(1.6);
+  pointer-events: none;
+}
+/* A card's light as one solid picture: its colour from the top left, or the photo's glow. */
+.rp-card-bg {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
   pointer-events: none;
   animation: rp-glow-in 1s ease-out both;
 }
@@ -5763,4 +5968,229 @@ html.reduce-motion .fit-text {
 }
 html.reduce-motion .edge-fades {
   transition: none;
+}
+
+/* ============================================================
+   Move to Google Drive (components/MoveToDrive.tsx)
+   A dialog in the popup glass. Its art is the listener's own library:
+   up to three covers fanned on the left, lit by a blurred copy of the
+   top one (never a flat tint), and a dotted path running to a white
+   tile, their Drive. The one white button is the move itself.
+   ============================================================ */
+.mv-card {
+  position: relative;
+  width: min(480px, calc(100vw - 48px));
+  max-height: calc(100vh - 48px);
+  overflow-y: auto;
+  border-radius: 24px;
+  padding: 22px 26px 22px;
+}
+.mv-art {
+  position: relative;
+  height: 128px;
+  margin: -4px -8px 18px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  isolation: isolate;
+}
+/* The top cover, as a pill blurred 36px (saturate 1.35): drawn with a dither (DitherGlow, in MoveToDrive). */
+.mv-glow {
+  position: absolute;
+  inset: 8px 22%;
+  z-index: -1;
+}
+.mv-covers {
+  position: relative;
+  width: 118px;
+  height: 84px;
+}
+.mv-cover {
+  position: absolute;
+  top: 6px;
+  left: calc(var(--i) * 22px);
+  width: 72px;
+  height: 72px;
+  border-radius: 12px;
+  background-size: cover;
+  background-position: center;
+  background-color: rgb(var(--ink-hi) / 0.06);
+  box-shadow: 0 0 0 0.5px rgb(255 255 255 / 0.12), 0 10px 26px -8px rgb(0 0 0 / 0.75);
+  z-index: calc(3 - var(--i));
+  transform: rotate(calc((var(--i) - 1) * 7deg)) translateY(calc(var(--i) * 2px));
+}
+.mv-cover.is-empty {
+  left: 22px;
+  display: grid;
+  place-items: center;
+  color: rgb(var(--ink-hi) / 0.55);
+  transform: none;
+}
+.mv-cover.is-empty svg {
+  width: 28px;
+  height: 28px;
+}
+.mv-path {
+  display: flex;
+  gap: 7px;
+}
+.mv-path span {
+  width: 5px;
+  height: 5px;
+  border-radius: 999px;
+  background: rgb(var(--ink-hi) / 0.85);
+  opacity: 0.25;
+  animation: mv-travel 1.6s ease-in-out infinite;
+}
+.mv-path span:nth-child(2) { animation-delay: 0.18s; }
+.mv-path span:nth-child(3) { animation-delay: 0.36s; }
+@keyframes mv-travel {
+  0%, 100% { opacity: 0.22; transform: translateX(0); }
+  45% { opacity: 1; transform: translateX(3px); }
+}
+.mv-drive {
+  width: 72px;
+  height: 72px;
+  border-radius: 18px;
+  display: grid;
+  place-items: center;
+  color: #0b0b0c;
+  background: rgb(var(--ink-hi));
+  box-shadow: 0 10px 26px -8px rgb(0 0 0 / 0.75);
+}
+.mv-drive svg {
+  width: 30px;
+  height: 30px;
+  stroke-width: 1.75;
+}
+.mv-title {
+  /* the family comes from .font-display on the element (macOS swaps it there) */
+  font-size: 22px;
+  line-height: 1.2;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  color: rgb(var(--ink-hi));
+  text-wrap: balance;
+}
+.mv-lede {
+  margin-top: 8px;
+  font-size: 14px;
+  line-height: 1.55;
+  color: rgb(var(--ink-hi) / 0.72);
+  text-wrap: pretty;
+}
+.mv-points {
+  margin: 18px 0 0;
+  padding: 14px 0 2px;
+  list-style: none;
+  display: grid;
+  gap: 13px;
+  border-top: 0.5px solid rgb(255 255 255 / 0.09);
+}
+.mv-point {
+  display: grid;
+  grid-template-columns: 32px 1fr;
+  gap: 12px;
+  align-items: start;
+}
+.mv-point-icon {
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+  display: grid;
+  place-items: center;
+  color: rgb(var(--ink-hi) / 0.9);
+  background: rgb(var(--ink-hi) / 0.07);
+}
+.mv-point-icon svg {
+  width: 16px;
+  height: 16px;
+}
+.mv-point-title {
+  display: block;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: rgb(var(--ink-hi));
+  line-height: 1.35;
+}
+.mv-point-note {
+  display: block;
+  margin-top: 1px;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: rgb(var(--ink-hi) / 0.6);
+}
+.mv-error {
+  margin-top: 16px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: #ffb3b5;
+  background: rgb(229 72 77 / 0.12);
+}
+.mv-actions {
+  margin-top: 20px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.mv-btn {
+  height: 42px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 0 18px;
+  border-radius: 999px;
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+  transition: background-color 140ms ease, opacity 140ms ease, transform 140ms ease;
+}
+.mv-btn-primary {
+  flex: 1;
+  color: #000;
+  background: rgb(var(--ink-hi));
+}
+.mv-btn-primary:disabled {
+  opacity: 0.92;
+  cursor: default;
+}
+.mv-btn-quiet {
+  color: rgb(var(--ink-hi) / 0.78);
+  background: transparent;
+}
+@media (hover: hover) {
+  .mv-btn-primary:hover:not(:disabled) { background: rgb(var(--ink-hi) / 0.88); }
+  .mv-btn-quiet:hover:not(:disabled) { color: rgb(var(--ink-hi)); background: rgb(var(--ink-hi) / 0.08); }
+}
+.mv-btn:active:not(:disabled) {
+  transform: scale(0.98);
+}
+.mv-btn:focus-visible {
+  outline: 2px solid rgb(var(--ink-hi) / 0.72);
+  outline-offset: 2px;
+}
+.mv-fine {
+  margin-top: 14px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: rgb(var(--ink-hi) / 0.5);
+  text-wrap: pretty;
+}
+.mv-email {
+  color: rgb(var(--ink-hi) / 0.78);
+  font-weight: 500;
+}
+html.reduce-motion .mv-path span {
+  animation: none;
+  opacity: 0.6;
+}
+@media (prefers-reduced-motion: reduce) {
+  .mv-path span {
+    animation: none;
+    opacity: 0.6;
+  }
 }

@@ -3,14 +3,19 @@
  * album): up to three sleeves, the first on top and the others peeking out behind it. Hovering fans
  * them out and lights the stack from below with its top cover. Motion lives in index.css (.stack-*).
  */
-import type { HTMLAttributes } from "react";
+import { useState, type HTMLAttributes } from "react";
 import { AlertTriangle, MoreHorizontal, Music2, type LucideIcon } from "lucide-react";
+import { DitherGlow } from "./DitherGlow";
+import { SoftShadow } from "./SoftShadow";
 import { FitText } from "./FitText";
 import { PlayOverlay } from "./primitives";
 import { upgradeArtwork } from "../lib/artwork";
+import { useSmoothCovers } from "../lib/smoothCovers";
 
 /** At the same size as everywhere else a cover shows, so it downloads once. */
 const bg = (src: string): string => `url(${JSON.stringify(upgradeArtwork(src))})`;
+/** A sleeve's shadow (index.css .stack-sleeve), drawn without rings. */
+const SLEEVE_SHADOW = [{ x: 0, y: 14, blur: 34, alpha: 0.5 }];
 
 export function CoverStack({
   covers,
@@ -40,16 +45,43 @@ export function CoverStack({
   /** the root's drag source / drop target / context-menu handlers */
   rootProps?: HTMLAttributes<HTMLDivElement>;
 }) {
+  useSmoothCovers((s) => s.version); // ByTune's own sleeves, once smooth (upgradeArtwork)
   const shown = [...new Set(covers.filter((c): c is string => !!c))].slice(0, 3);
+  // The light under the stack is drawn the first time it's wanted (hover, focus, a drag over it), not
+  // for every card on the page up front.
+  const [woken, setWoken] = useState(false);
   return (
-    <div {...rootProps} className={`stack-card group ${lit ? "is-lit" : ""}`}>
+    <div
+      {...rootProps}
+      className={`stack-card group ${lit ? "is-lit" : ""}`}
+      onPointerEnter={(e) => {
+        setWoken(true);
+        rootProps?.onPointerEnter?.(e);
+      }}
+      onFocus={(e) => {
+        setWoken(true);
+        rootProps?.onFocus?.(e);
+      }}
+    >
       <div className="stack-art">
-        {shown[0] && <span aria-hidden className="stack-light" style={{ backgroundImage: bg(shown[0]) }} />}
+        {shown[0] && (
+          <DitherGlow
+            className="stack-light"
+            active={woken || !!lit}
+            // Added light: blended see-through onto the panel it stepped one shade at a time (lib/ditherGlow).
+            spec={{ src: upgradeArtwork(shown[0]), blur: 28, saturate: 1.6, fit: "fill", add: true, opacity: 0.6 }}
+          />
+        )}
         <button type="button" onClick={onOpen} aria-label={`Open ${title}`} className="stack-open">
           {shown.length ? (
-            shown.map((src, i) => <span key={src} className={`stack-sleeve s${i}`} style={{ backgroundImage: bg(src), zIndex: 3 - i }} />)
+            shown.map((src, i) => (
+              <span key={src} className={`stack-sleeve s${i}`} style={{ backgroundImage: bg(src), zIndex: 3 - i }}>
+                <SoftShadow shadows={SLEEVE_SHADOW} radius={12} />
+              </span>
+            ))
           ) : (
             <span className="stack-sleeve s0 grid place-items-center">
+              <SoftShadow shadows={SLEEVE_SHADOW} radius={12} />
               <Fallback className="w-8 h-8 text-ink-hi/25" />
             </span>
           )}

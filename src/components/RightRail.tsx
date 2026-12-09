@@ -27,8 +27,11 @@ import { FitText } from "./FitText";
 import { useArtistImage } from "../lib/artistImage";
 import { monthlyListenersLabel, useArtistAbout } from "../lib/artistAbout";
 import { useLibrary } from "../stores/library";
+import { toggleLikeSong } from "../lib/devicePlaylists";
 import type { Track } from "../types";
 import { playSource } from "../lib/recs/playback";
+import { GlassBackdrop, useGlassDrawn } from "./GlassBackdrop";
+import { DitherGlow } from "./DitherGlow";
 
 /** The queue's "Now playing" row — draggable like every other song row. */
 function QueueCurrentRow({ track }: { track: Track }) {
@@ -167,7 +170,6 @@ export function QueuePanel({ onClose }: { onClose: () => void }) {
   const inRoom = useRoom((s) => s.view.state !== null);
   const { seedTitle, loading } = useAutoplayInfo();
   const liked = useLibrary((s) => s.liked);
-  const toggleLike = useLibrary((s) => s.toggleLike);
   const likedIds = useMemo(() => new Set(liked.map((l) => l.id)), [liked]);
   const scrollRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
@@ -295,7 +297,7 @@ export function QueuePanel({ onClose }: { onClose: () => void }) {
               <button
                 onClick={(e) => {
                   e.stopPropagation();
-                  toggleLike(t);
+                  toggleLikeSong(t);
                 }}
                 title={isLiked ? "Remove from Liked Songs" : "Add to Liked Songs"}
                 aria-label="Like"
@@ -592,7 +594,24 @@ function AboutArtistCard({
         ) : (
           <div className="w-full h-full art-hairline" />
         )}
-        <div className="absolute inset-0 bg-gradient-to-b from-black/55 via-black/10 to-transparent" />
+        {/* Dithered (DitherGlow): as a CSS gradient its shade stepped over a photo's smooth backdrop. */}
+        <DitherGlow
+          className="absolute inset-0"
+          spec={{
+            blur: 0,
+            under: [
+              {
+                kind: "linear",
+                angle: 180,
+                stops: [
+                  { at: 0, color: [0, 0, 0], alpha: 0.55 },
+                  { at: 0.5, color: [0, 0, 0], alpha: 0.1 },
+                  { at: 1, color: [0, 0, 0], alpha: 0 },
+                ],
+              },
+            ],
+          }}
+        />
         <div className="absolute top-2.5 left-3.5 text-[15px] font-bold text-ink-hi">About the artist</div>
       </div>
 
@@ -637,15 +656,17 @@ function AboutArtistCard({
 /* ------------------------------------------------------------------ root */
 
 export function RightRail() {
+  const glassDrawn = useGlassDrawn();
   const mode = useUI((s) => s.rightPanel);
   const closeQueue = () => useUI.setState({ rightPanel: "details" });
 
   return (
     <aside
       id="now-playing-panel"
-      className="min-w-0 min-h-0 flex flex-col glass-pill rounded-2xl overflow-hidden"
+      className={`min-w-0 min-h-0 flex flex-col glass-pill rounded-2xl overflow-hidden${glassDrawn ? " glass-drawn" : ""}`}
       aria-label="Now playing panel"
     >
+      <GlassBackdrop recipe="pill" />
       {mode === "queue" ? <QueuePanel onClose={closeQueue} /> : mode === "room" ? <RoomPanel onClose={closeQueue} /> : <DetailsBody />}
     </aside>
   );

@@ -26,10 +26,23 @@ function fallbackPalette(): Palette {
   return { primary: "60 60 64", secondary: "40 40 44" };
 }
 
+let applied: Palette = fallbackPalette();
+const watchers = new Set<() => void>();
+
+/** The palette on the document now, and word whenever it changes (for what draws it itself: GlassBackdrop). */
+export const ambientNow = (): Palette => applied;
+export function watchAmbient(fn: () => void): () => void {
+  watchers.add(fn);
+  return () => watchers.delete(fn);
+}
+
 function applyPalette(p: Palette): void {
   const root = document.documentElement.style;
   root.setProperty("--ambient-0", p.primary);
   root.setProperty("--ambient-1", p.secondary);
+  if (p.primary === applied.primary && p.secondary === applied.secondary) return;
+  applied = p;
+  for (const fn of watchers) fn();
 }
 
 export function resetAmbient(): void {

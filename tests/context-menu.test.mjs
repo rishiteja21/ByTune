@@ -125,7 +125,8 @@ test("a song's menu opens with the song at its top, wherever its builder put it"
     assert.deepEqual(kinds(list).slice(0, 4), ["menu-light", "menu-subject", "menu-sep", "menu-row"]);
     assert.equal(h.$(".menu-subject-title").textContent, "Nicole Kidman");
     assert.equal(h.$(".menu-subject-sub").textContent, "ADÉLA");
-    assert.match(h.$(".menu-subject").style.getPropertyValue("--light"), /googleusercontent/, "lit by its cover");
+    // The cover's light (CoverLight; with no GPU canvas here, the CSS it stands in for).
+    assert.match(h.$(".menu-subject .menu-subject-light").style.backgroundImage, /googleusercontent/, "lit by its cover");
     assert.equal(h.$(".menu").getAttribute("aria-label"), "Nicole Kidman");
     const order = kinds(list);
     assert.ok(!order.some((k, i) => k === "menu-sep" && order[i + 1] === "menu-sep"), "no two hairlines together");

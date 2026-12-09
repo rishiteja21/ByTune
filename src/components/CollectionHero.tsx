@@ -3,17 +3,51 @@
  * covers, edge to edge, its rows sliding slowly past each other and sinking into the page as it
  * scrolls; the title big over its lower left, the facts under it, the page's buttons below. It has no
  * colour of its own: the covers light it. A service's page (Spotify) leads with the service's own mark
- * and may add a light of its colour. Motion and shading live in index.css (.collection-hero).
+ * and may add a light of its colour. Motion lives in index.css (.collection-hero); the shade and the
+ * light are drawn by DitherGlow, as one solid picture when there's no wall (a see-through fade blended
+ * onto the plain header in 8 bits stepped one shade at a time), over the wall when there is one.
  */
-import type { CSSProperties, ReactNode } from "react";
+import { useEffect, type ReactNode } from "react";
 import type { LucideIcon } from "lucide-react";
 import { wallCovers } from "../lib/collection";
 import { upgradeArtwork } from "../lib/artwork";
 import { titleStep } from "../lib/format";
+import { useUI } from "../stores/ui";
+import { DitherGlow } from "./DitherGlow";
+import { SoftShadow } from "./SoftShadow";
+import { SURFACE, type GlowLight, type GlowPaint } from "../lib/ditherGlow";
+import { useSmoothCovers } from "../lib/smoothCovers";
+
+/** "#1ED760" → [30, 215, 96]; null for anything else. */
+function hexRgb(hex: string): [number, number, number] | null {
+  const m = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(hex.trim());
+  if (!m) return null;
+  const h = m[1].length === 3 ? [...m[1]].map((c) => c + c).join("") : m[1];
+  return [parseInt(h.slice(0, 2), 16), parseInt(h.slice(2, 4), 16), parseInt(h.slice(4, 6), 16)];
+}
+
+/** Darker on the words' side (a black glow from the lower left), the foot melting into the panel. */
+const SHADE: GlowPaint[] = [
+  { kind: "radial", cx: 0, cy: 1, rx: 1.1, ry: 0.95, stops: [{ at: 0, color: [0, 0, 0], alpha: 0.55 }, { at: 0.62, color: [0, 0, 0], alpha: 0 }] },
+  {
+    kind: "linear",
+    angle: 0,
+    stops: [
+      { at: 0, color: SURFACE, alpha: 1 },
+      { at: 0.16, color: SURFACE, alpha: 0.9 },
+      { at: 0.48, color: SURFACE, alpha: 0.4 },
+      { at: 1, color: SURFACE, alpha: 0.08 },
+    ],
+  },
+];
+/** A service's light rises from the lower left, behind the words, and is gone before the header's foot. */
+const LIGHT_FADE = 120;
 
 const ROWS = 4;
 /** Tiles per row, drawn twice so a row can slide by one length and start over unseen. */
 const PER_ROW = 14;
+/** A tile's shadow (index.css .cover-wall-tile), drawn without rings (components/SoftShadow). */
+const TILE_SHADOW = [{ x: 0, y: 10, blur: 28, alpha: 0.45 }];
 /** By name length (titleStep): a short name goes big. */
 const TITLE_SIZE = ["text-[clamp(44px,5vw,76px)]", "text-[clamp(36px,3.8vw,56px)]", "text-[clamp(28px,2.8vw,40px)]"] as const;
 
@@ -45,9 +79,26 @@ export function CollectionHero({
   /** the page's buttons */
   children: ReactNode;
 }) {
+  useSmoothCovers((s) => s.version); // ByTune's own sleeves on the wall, once smooth (upgradeArtwork)
   const tiles = wallCovers(covers, ROWS * PER_ROW);
+  const lightRgb = light ? hexRgb(light) : null;
+  const glow: GlowLight | undefined = lightRgb ? { color: lightRgb, alpha: 0.34, cx: 0.1, cy: 0.82, rx: 0.55, ry: 0.8, end: 0.72 } : undefined;
+  // While a header is up, the middle panel's glow (CoverGlow) stands down: this wall is the page's light.
+  useEffect(() => {
+    useUI.setState({ collectionHero: true });
+    return () => useUI.setState({ collectionHero: false });
+  }, []);
   return (
     <header className="collection-hero -mx-10 -mt-5">
+      {/* No covers yet: no wall (empty tiles would only draw a grid of faint outlines), and the shade
+          and light are one solid picture of the header. */}
+      {tiles.length === 0 && (
+        <DitherGlow
+          className={`collection-bg${glow ? " collection-light" : ""}`}
+          spec={{ blur: 0, base: SURFACE, under: SHADE, light: glow, blend: "screen", fadeBottom: LIGHT_FADE }}
+        />
+      )}
+      {tiles.length > 0 && (
       <div aria-hidden className="cover-wall">
         <div className="cover-wall-rows">
           {Array.from({ length: ROWS }, (_, r) => {
@@ -64,16 +115,19 @@ export function CollectionHero({
                     className="cover-wall-tile"
                     // The rows' own cover URL: one download fills both, so the wall comes in with the list.
                     style={src ? { backgroundImage: `url(${JSON.stringify(upgradeArtwork(src))})` } : undefined}
-                  />
+                  >
+                    <SoftShadow shadows={TILE_SHADOW} radius={12} />
+                  </span>
                 ))}
               </div>
             );
           })}
         </div>
       </div>
-      <div aria-hidden className="cover-wall-shade" />
-      {light && <div aria-hidden className="collection-light" style={{ "--collection-light": light } as CSSProperties} />}
-      <div aria-hidden className="cover-glow-grain" />
+      )}
+      {/* Over the wall the shade and light stay see-through: the covers' own detail scatters the blend. */}
+      {tiles.length > 0 && <DitherGlow className="cover-wall-shade" spec={{ blur: 0, under: SHADE }} />}
+      {tiles.length > 0 && glow && <DitherGlow className="collection-light is-over-wall" spec={{ blur: 0, light: glow, fadeBottom: LIGHT_FADE }} />}
       <div className="collection-hero-text relative px-10 pt-[184px] pb-8">
         <div className="flex items-center gap-2 text-[13px] font-semibold text-white/80">
           {mark ??

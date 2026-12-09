@@ -21,6 +21,7 @@ import type { Track } from "../types";
 import { Artwork, EqBars, PlayOverlay, ShelfScroller } from "./primitives";
 import { FitText } from "./FitText";
 import { shortTitle } from "../lib/format";
+import { SoftShadow } from "./SoftShadow";
 
 /* Same hover-only tile as the Cards.tsx shelf cards (keep the two in sync):
    transparent at rest, translucent box fades in on hover, 8px inset —
@@ -69,6 +70,7 @@ export function SideCard({ item }: { item: SideItem }) {
           ))}
         </div>
         <span className="side-disc" aria-hidden>
+          <SoftShadow shadows={[{ x: 0, y: 6, blur: 16, alpha: 0.55 }]} radius="circle" />
           <span className="side-disc-label font-display" style={{ background: `linear-gradient(140deg, ${c1}, ${c2})` }}>
             {item.letter}
           </span>

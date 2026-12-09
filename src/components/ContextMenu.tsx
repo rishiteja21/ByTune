@@ -9,8 +9,12 @@ import { Fragment, useEffect, useLayoutEffect, useRef, useState, type CSSPropert
 import { createPortal } from "react-dom";
 import { Check, ChevronRight } from "lucide-react";
 import { Artwork } from "./primitives";
-import { upgradeArtwork } from "../lib/artwork";
 import { useUI, type ContextMenuState, type MenuItem, type MenuSubject } from "../stores/ui";
+import { CoverLight, MovingLightPaint } from "./RowLight";
+import { SoftShadow } from "./SoftShadow";
+
+/** A menu sheet's big shadow (index.css .menu), drawn without rings. */
+export const MENU_SHADOW = [{ x: 0, y: 22, blur: 50, spread: -14, alpha: 0.78 }];
 
 /** Every kind of menu row, for focus and the keyboard (an action, and one of a set of choices). */
 const ROWS = '[role^="menuitem"]:not(:disabled)';
@@ -41,6 +45,7 @@ export function useMenuLight(): {
   };
 } {
   const ref = useRef<HTMLSpanElement | null>(null);
+  const paint = useRef<(thumb: string) => void>(() => {});
   const to = (row: Element | null): void => {
     const el = ref.current;
     const list = el?.parentElement;
@@ -53,7 +58,8 @@ export function useMenuLight(): {
     const frame = list.getBoundingClientRect();
     // A row spans the list; a cell of a grid (the Sort panel) gets the light across just itself.
     const place = (): void => {
-      el.style.transform = `translate(${box.left - frame.left}px, ${box.top - frame.top}px)`;
+      // The list scrolls: the light sits in its content, so its place counts what's scrolled past.
+      el.style.transform = `translate(${box.left - frame.left + list.scrollLeft}px, ${box.top - frame.top + list.scrollTop}px)`;
       el.style.width = `${row.offsetWidth}px`;
       el.style.height = `${row.offsetHeight}px`;
     };
@@ -66,9 +72,9 @@ export function useMenuLight(): {
       el.style.transition = "";
     }
     el.classList.toggle("is-danger", row.dataset.tone === "danger");
-    // A row that carries a cover (data-light) lights in it.
+    // A row that carries a cover (data-light: its thumb) lights in it.
     const cover = row.dataset.light;
-    if (cover) el.style.setProperty("--light", cover);
+    if (cover) paint.current(cover);
     el.classList.toggle("is-lit", !!cover);
     el.classList.add("is-on");
   };
@@ -79,7 +85,11 @@ export function useMenuLight(): {
     to(open ?? focused);
   };
   return {
-    light: <span ref={ref} aria-hidden className="menu-light" />,
+    light: (
+      <span ref={ref} aria-hidden className="menu-light">
+        <MovingLightPaint bind={paint} />
+      </span>
+    ),
     to,
     track: {
       onPointerOver: (e) => {
@@ -99,9 +109,22 @@ export function useMenuLight(): {
 
 /** What the menu acts on, at its top: the cover, the name and what it is, lit by the cover. */
 function Subject({ subject }: { subject: MenuSubject }) {
-  const src = subject.thumb ? upgradeArtwork(subject.thumb) : "";
   return (
-    <div role="presentation" className="menu-subject" style={src ? ({ "--light": `url(${JSON.stringify(src)})` } as CSSProperties) : undefined}>
+    <div role="presentation" className="menu-subject">
+      {/* The cover blurred into light behind the top of the sheet, fading out down it (added light). */}
+      {subject.thumb && (
+        <CoverLight
+          thumb={subject.thumb}
+          className="menu-subject-light"
+          clip={false}
+          saturate={1.6}
+          strength={0.32}
+          fade={[
+            [0.2, 1],
+            [1, 0],
+          ]}
+        />
+      )}
       <Artwork src={subject.thumb ?? ""} rounded={subject.round ? "rounded-full" : "rounded-lg"} className="w-10 h-10 shrink-0" iconClassName="w-4 h-4" alt="" />
       <span className="min-w-0 flex-1">
         <span className="menu-subject-title">{subject.title}</span>
@@ -233,12 +256,13 @@ function Submenu({
       ref={ref}
       data-menu-portal=""
       role="menu"
-      className={`menu menu-sub fixed z-[101] min-w-[200px] max-w-[320px] max-h-[340px] overflow-y-auto${pos?.flipped ? " is-flipped" : ""}`}
+      className={`menu menu-sub fixed z-[101] min-w-[200px] max-w-[320px] max-h-[340px]${pos?.flipped ? " is-flipped" : ""}`}
       style={pos ? { left: pos.left, top: pos.top } : { visibility: "hidden" }}
       onContextMenu={(e) => e.preventDefault()}
       onMouseEnter={onMouseEnter}
       onMouseLeave={onMouseLeave}
     >
+      <SoftShadow shadows={MENU_SHADOW} radius={16} />
       <div className="menu-list" {...light.track}>
         {light.light}
         {rows(
@@ -427,7 +451,7 @@ export function ContextMenu() {
       role="menu"
       aria-orientation="vertical"
       aria-label={subject?.title}
-      className={`menu fixed z-[100] min-w-[220px] max-w-[320px] max-h-[70vh] overflow-y-auto${menu.above ? " is-above" : ""}`}
+      className={`menu fixed z-[100] min-w-[220px] max-w-[320px] max-h-[70vh]${menu.above ? " is-above" : ""}`}
       style={{ left: place.x, top: place.y, "--menu-origin": place.origin } as CSSProperties}
       onContextMenu={(e) => e.preventDefault()}
       onMouseLeave={() => {
@@ -436,6 +460,7 @@ export function ContextMenu() {
         if (sub !== null) scheduleSubClose();
       }}
     >
+      <SoftShadow shadows={MENU_SHADOW} radius={16} />
       <div className="menu-list" {...light.track}>
         {light.light}
         {subject && (

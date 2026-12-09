@@ -626,6 +626,7 @@ function Words({ voice }: { voice: VoiceMotion }) {
 
 interface UnitBox {
   el: HTMLElement;
+  /** The piece's whole box, past its letters: where its paint reaches. */
   left: number;
   right: number;
   row: number;
@@ -690,6 +691,9 @@ function SweptVoice({
 
     const measure = (): void => {
       typePx = parseFloat(getComputedStyle(root).fontSize) || BASE_TYPE_PX;
+      // A piece's box reaches past its letters (.ly-unit's padding); the sweep runs across the letters.
+      const piece = ink.querySelector<HTMLElement>(".ly-unit");
+      const inset = piece ? parseFloat(getComputedStyle(piece).paddingLeft) || 0 : 0;
       rows = [];
       units.forEach((list, i) => {
         list.forEach((u) => {
@@ -698,16 +702,16 @@ function SweptVoice({
           const top = u.el.offsetTop;
           let row = rows.findIndex((r) => Math.abs(r.top - top) < 2);
           if (row < 0) {
-            rows.push({ top, left: u.left, right: u.right });
+            rows.push({ top, left: u.left + inset, right: u.right - inset });
             row = rows.length - 1;
           }
-          rows[row].left = Math.min(rows[row].left, u.left);
-          rows[row].right = Math.max(rows[row].right, u.right);
+          rows[row].left = Math.min(rows[row].left, u.left + inset);
+          rows[row].right = Math.max(rows[row].right, u.right - inset);
           u.row = row;
         });
         words[i] = {
-          left: Math.min(...list.map((u) => u.left)),
-          right: Math.max(...list.map((u) => u.right)),
+          left: Math.min(...list.map((u) => u.left)) + inset,
+          right: Math.max(...list.map((u) => u.right)) - inset,
           row: list[0].row,
         };
       });

@@ -33,6 +33,7 @@ import { LyricsView } from "./SyncedLyrics";
 import { requestLyrics } from "./LyricsCenter";
 import { usePlayer, shownTrack } from "../stores/player";
 import { useLibrary } from "../stores/library";
+import { toggleLikeSong } from "../lib/devicePlaylists";
 import { useSettings } from "../stores/settings";
 import { useUI } from "../stores/ui";
 import { useArtworkPalette, type ArtworkPalette } from "../lib/palette";
@@ -40,6 +41,8 @@ import { upgradeArtwork } from "../lib/artwork";
 import { useDrag } from "../lib/dnd";
 import { shortTitle, titleSource } from "../lib/format";
 import { FitText } from "./FitText";
+import { DitherGlow } from "./DitherGlow";
+import { rgbOf, type Rgb } from "../lib/ditherGlow";
 import { playFragmented, useCanvas } from "../lib/canvas";
 import { useLyricsOffset } from "../lib/lyricsOffset";
 import { useIdle } from "../lib/useIdle";
@@ -52,12 +55,18 @@ const IDLE_MS = 3000;
 
 /* ================================================================ backdrop */
 
+const BLACK: Rgb = [0, 0, 0];
+
 /**
  * One track's atmosphere: an ArtworkPalette floor, a heavily blurred
  * over-scaled cover (the artwork "lighting the room"), two slow palette
  * glows, and a scrim that keeps every word readable on any sleeve. Each
  * layer freezes its own artwork at mount, so a song change fades whole
  * layers over each other instead of repainting one in place.
+ *
+ * Drawn by DitherGlow (lib/ditherGlow): as CSS layers each one landed on the
+ * last in 8 bits and the room stepped one shade at a time. The floor, cover
+ * and scrim are one solid picture; the glows drift over it as light added.
  */
 function FsBackdropLayer({
   artwork,
@@ -73,33 +82,76 @@ function FsBackdropLayer({
   playing: boolean;
 }) {
   const palette = useArtworkPalette(artwork);
+  const floor = rgbOf(palette.background);
+  const accent = rgbOf(palette.accent);
+  const wash = rgbOf(palette.wash);
   return (
     <div className={`absolute inset-0 ${enter ? "fs-bg-in" : ""}`}>
-      <div
-        className="absolute inset-0"
-        style={{ background: `linear-gradient(180deg, rgb(${palette.background}) 0%, #0a0a0d 88%)` }}
-      />
-      {artwork && !legacy && (
-        <img
-          src={upgradeArtwork(artwork, 1200)}
-          alt=""
-          className="absolute inset-0 h-full w-full object-cover brightness-[0.78] saturate-[1.25] blur-[100px]"
-          style={{ transform: "scale(1.4)", opacity: boost ? 0.65 : 0.48 }}
-        />
-      )}
-      <div
-        className="absolute -inset-[20%] animate-drift"
-        style={{
-          // CSS owns the timeline: pause preserves its phase, and Priority 2's
-          // inactive !important rule still wins when playback resumes offscreen.
-          animationPlayState: playing ? "running" : "paused",
-          background: `radial-gradient(42% 44% at 22% 22%, rgb(${palette.accent} / ${boost ? 0.24 : 0.15}), transparent 66%),
-                       radial-gradient(38% 40% at 80% 74%, rgb(${palette.wash} / ${boost ? 0.28 : 0.18}), transparent 64%)`,
+      {/* The floor (the palette's colour into near-black), the cover blurred across the screen (was
+          scale(1.4) on a 100px blur: a box 40% bigger, and the blur 1.4× as wide on screen), and the
+          legibility scrim, lightened so the artwork's own colours carry the room. */}
+      <DitherGlow
+        className="absolute -inset-[20%]"
+        clip="parent"
+        spec={{
+          ...(artwork && !legacy ? { src: upgradeArtwork(artwork, 1200), blur: 140 } : { blur: 0 }),
+          saturate: 1.25,
+          brightness: 0.78,
+          fit: "cover",
+          opacity: boost ? 0.65 : 0.48,
+          base: BLACK,
+          under: [{ kind: "linear", angle: 180, ref: "parent", stops: [{ at: 0, color: floor, alpha: 1 }, { at: 0.88, color: [10, 10, 13], alpha: 1 }] }],
+          over: [
+            {
+              kind: "linear",
+              angle: 180,
+              ref: "parent",
+              stops: [
+                { at: 0, color: BLACK, alpha: 0.1 },
+                { at: 0.5, color: BLACK, alpha: 0.04 },
+                { at: 1, color: BLACK, alpha: 0.25 },
+              ],
+            },
+          ],
         }}
       />
-      {/* Legibility scrim — lightened so the artwork's own colours carry the
-          room; just enough black left to keep every word readable. */}
-      <div className="absolute inset-0 bg-gradient-to-b from-black/10 via-black/[0.04] to-black/25" />
+      {/* Two slow palette glows, light added over the floor; the scrim's share where each sits comes off. */}
+      <DitherGlow
+        className="absolute -inset-[20%] animate-drift"
+        clip="parent"
+        clipMargin={0.1}
+        // CSS owns the timeline: pause preserves its phase, and Priority 2's
+        // inactive !important rule still wins when playback resumes offscreen.
+        style={{ animationPlayState: playing ? "running" : "paused" }}
+        spec={{
+          blur: 0,
+          add: floor,
+          under: [
+            {
+              kind: "radial",
+              cx: 0.8,
+              cy: 0.74,
+              rx: 0.38,
+              ry: 0.4,
+              stops: [
+                { at: 0, color: wash, alpha: (boost ? 0.28 : 0.18) * 0.82 },
+                { at: 0.64, color: wash, alpha: 0 },
+              ],
+            },
+            {
+              kind: "radial",
+              cx: 0.22,
+              cy: 0.22,
+              rx: 0.42,
+              ry: 0.44,
+              stops: [
+                { at: 0, color: accent, alpha: (boost ? 0.24 : 0.15) * 0.91 },
+                { at: 0.66, color: accent, alpha: 0 },
+              ],
+            },
+          ],
+        }}
+      />
     </div>
   );
 }
@@ -363,7 +415,6 @@ export function NowPlaying() {
   const playing = usePlayer((s) => s.playing);
 
   const liked = useLibrary((s) => (shown ? s.liked.some((t) => t.id === shown.id) : false));
-  const toggleLike = useLibrary((s) => s.toggleLike);
 
   // Appearance switches that shape this view: full-bleed art strengthens the
   // room's artwork presence (the atmosphere is always artwork-driven now),
@@ -512,13 +563,25 @@ export function NowPlaying() {
             {/* LEFT — the artwork is the hero; info and visualizer stay compact. */}
             <div className="flex-1 lg:flex-none lg:w-[44%] xl:w-[42%] max-w-[640px] min-w-0 min-h-0 flex flex-col items-center justify-center">
               <div className="relative w-full flex justify-center fs-enter">
-                {/* Ambient glow — the sleeve's own accent, spilling behind it. */}
-                <div
-                  aria-hidden
+                {/* Ambient glow — the sleeve's own accent, spilling behind it, as light added (DitherGlow):
+                    a see-through gradient on the room stepped one shade at a time. The longer falloff stands
+                    in for what a blur (48px) used to soften. */}
+                <DitherGlow
                   className="pointer-events-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 aspect-square w-[min(52vh,44vw,660px)] rounded-full"
-                  style={{
-                    background: `radial-gradient(50% 50% at 50% 52%, rgb(${palette.accent} / 0.13), transparent 70%)`,
-                    filter: "blur(48px)",
+                  spec={{
+                    blur: 0,
+                    add: rgbOf(palette.background),
+                    under: [
+                      {
+                        kind: "radial",
+                        cy: 0.52,
+                        stops: [
+                          { at: 0, color: rgbOf(palette.accent), alpha: 0.13 },
+                          { at: 0.45, color: rgbOf(palette.accent), alpha: 0.07 },
+                          { at: 1, color: rgbOf(palette.accent), alpha: 0 },
+                        ],
+                      },
+                    ],
                   }}
                 />
                 {/* Breathing scale lives on its own wrapper: the entrance
@@ -578,7 +641,7 @@ export function NowPlaying() {
                 {/* Idle, the pill fades and its row closes up. */}
                 <div className="fs-chrome fs-like mt-4 h-8">
                   <button
-                    onClick={() => toggleLike(shown)}
+                    onClick={() => toggleLikeSong(shown)}
                     title={liked ? "Remove from Liked Songs" : "Add to Liked Songs"}
                     aria-pressed={liked}
                     className="inline-flex items-center gap-2 h-8 px-4 rounded-full bg-white/[0.06] hover:bg-white/[0.11] text-white/60 hover:text-white text-[12.5px] font-semibold transition-all active:scale-95"

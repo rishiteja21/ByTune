@@ -12,10 +12,17 @@
  * your listening waveform with your biggest day. Share draws a story-sized
  * card (lib/replayCard).
  */
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { Check, ChevronLeft, ChevronRight, Clock3, Copy, Download, Play, Share2, X } from "lucide-react";
 import { Artwork, Btn, EmptyState, ErrorState } from "../components/primitives";
+import { DitherGlow } from "../components/DitherGlow";
+import { SoftShadow } from "../components/SoftShadow";
+import { RW_DISC_SHADOW, RW_SLEEVE_SHADOW } from "./MoodView";
+
+/** A card's glow while hovered (index.css .rp-card:hover), in its colour, drawn as the light it adds. */
+const CARD_HOVER_GLOW = [{ x: 0, y: 20, blur: 44, spread: -20, alpha: 0.7 }];
+import { rgbOf } from "../lib/ditherGlow";
 import { extractPalette } from "../lib/ambient";
 import { upgradeArtwork } from "../lib/artwork";
 import { shortTitle } from "../lib/format";
@@ -461,6 +468,39 @@ function PeriodSwitch({ value, onChange }: { value: ReplayPeriod; onChange: (k: 
   );
 }
 
+/**
+ * A card's light as one solid picture (DitherGlow): its colour from the top left on near-black, or the
+ * top artist's photo glowing behind the portrait (at `glowAt`, .rp-card-glow). As CSS layers both
+ * stepped a shade at a time.
+ */
+function CardLight({ color, photo, glowAt }: { color: string; photo?: string; glowAt?: RefObject<HTMLSpanElement | null> }) {
+  const tone = rgbOf(color);
+  return (
+    <DitherGlow
+      className="rp-card-bg"
+      coverAt={photo && glowAt ? { el: glowAt } : undefined}
+      spec={
+        photo
+          ? { src: upgradeArtwork(photo), blur: 46, saturate: 1.6, fit: "cover", opacity: 0.7, base: [20, 20, 22] }
+          : {
+              blur: 0,
+              base: [18, 18, 20],
+              under: [
+                {
+                  kind: "linear",
+                  angle: 155,
+                  stops: [
+                    { at: 0, color: tone, alpha: 0.55 },
+                    { at: 0.72, color: tone, alpha: 0.1 },
+                  ],
+                },
+              ],
+            }
+      }
+    />
+  );
+}
+
 /* --------------------------------------------------------------------- hero */
 
 function Hero({
@@ -482,8 +522,37 @@ function Hero({
   const spinning = usePlayer((s) => s.playing && s.playingFrom === REPLAY_ROW);
   const run = streaks(data.days);
   const style = { "--rp-a": colors[0], "--rp-b": colors[1] } as CSSProperties;
+  const wash = useRef<HTMLSpanElement>(null);
+  const tone = rgbOf(colors[0]);
   return (
     <section className="rp-hero animate-slide-up" style={style}>
+      {/* The hero's light as one solid picture (DitherGlow): its colour from the top right, the top song's
+          cover blurred into light around the record (lifted a little, so even a dark cover makes a lit
+          core), and the dark side for the words. As CSS layers each stepped a shade at a time. */}
+      <DitherGlow
+        className="rp-hero-bg"
+        coverAt={label ? { el: wash } : undefined}
+        spec={{
+          ...(label ? { src: upgradeArtwork(label), blur: 64 } : { blur: 0 }),
+          saturate: 1.7,
+          brightness: 1.25,
+          fit: "cover",
+          opacity: 0.85,
+          base: [14, 14, 17],
+          under: [{ kind: "radial", cx: 1, cy: 0, rx: 1.2, ry: 1.3, stops: [{ at: 0, color: tone, alpha: 0.55 }, { at: 0.65, color: tone, alpha: 0 }] }],
+          over: [
+            {
+              kind: "linear",
+              angle: 90,
+              stops: [
+                { at: 0, color: [12, 12, 14], alpha: 0.88 },
+                { at: 0.42, color: [12, 12, 14], alpha: 0.55 },
+                { at: 0.72, color: [12, 12, 14], alpha: 0 },
+              ],
+            },
+          ],
+        }}
+      />
       <div className="rp-hero-main">
         <div className="rp-words">
           <div className="rp-eyebrow">Minutes listened</div>
@@ -501,17 +570,8 @@ function Hero({
           </div>
         </div>
         <div className={`rp-art ${sleeve ? "" : "is-alone"} ${spinning ? "is-spinning" : ""}`} aria-hidden>
-          {label && (
-            <img
-              className="rp-wash"
-              src={upgradeArtwork(label)}
-              alt=""
-              draggable={false}
-              onError={(e) => {
-                e.currentTarget.style.display = "none";
-              }}
-            />
-          )}
+          {/* Where the cover's light sits (the hero draws it). */}
+          <span ref={wash} className="rp-wash" />
           {sleeve && (
             <span className="rp-sleeve">
               <img src={sleeve} alt="" draggable={false} />
@@ -552,17 +612,21 @@ function LinerNotes({
   const artist = artists[0];
   const photo = artist ? artistThumb(artist) : "";
   const [artistColor] = useCoverColors(photo || undefined);
+  const glow = useRef<HTMLSpanElement>(null);
   const hour = peakHour(data.hours);
   const total = data.hours.reduce((sum, ms) => sum + ms, 0);
   return (
     <div className="rp-cards">
       {artist && (
+        <div className="rp-shell">
         <button
           className={`rp-card animate-slide-up ${photo ? "rp-card-photo" : ""}`}
           style={{ "--c": artistColor, animationDelay: "60ms" } as CSSProperties}
           onClick={() => onOpenArtist(artist.name)}
         >
-          {photo && <img className="rp-card-glow" src={upgradeArtwork(photo)} alt="" draggable={false} aria-hidden />}
+          <CardLight color={artistColor} photo={photo} glowAt={glow} />
+          {/* Where the photo's light sits (CardLight draws it). */}
+          {photo && <span ref={glow} className="rp-card-glow" />}
           <div className="rp-eyebrow">Top artist</div>
           <div className="mt-auto flex items-center gap-4 pt-5">
             <Artwork src={photo} className="w-[108px] h-[108px] shrink-0 shadow-float" rounded="rounded-full" iconClassName="w-6 h-6" alt="" />
@@ -574,15 +638,21 @@ function LinerNotes({
             </div>
           </div>
         </button>
+        <SoftShadow shadows={CARD_HOVER_GLOW} radius={20} color={rgbOf(artistColor)} className="rp-glow" />
+        </div>
       )}
       {hour !== null && (
+        <div className="rp-shell">
         <div className="rp-card animate-slide-up" style={{ "--c": skyAt(hour), animationDelay: "120ms" } as CSSProperties}>
+          <CardLight color={skyAt(hour)} />
           <div className="rp-eyebrow">Your hour</div>
           <div className="font-display text-[30px] font-extrabold tracking-[-0.02em] text-white mt-3 leading-none">{hourLabel(hour)}</div>
           <div className="text-[13.5px] text-white/75 mt-2">
             {Math.max(1, Math.round((data.hours[hour] / Math.max(1, total)) * 100))}% of all your listening
           </div>
           <DayCurve hours={data.hours} peak={hour} />
+        </div>
+        <SoftShadow shadows={CARD_HOVER_GLOW} radius={20} color={rgbOf(skyAt(hour))} className="rp-glow" />
         </div>
       )}
     </div>
@@ -770,9 +840,13 @@ function TopAlbums({
             <button key={`${al.name}-${i}`} className="rw-item fit-host" onClick={() => onOpen(al)}>
               <span className="rw-art" aria-hidden>
                 <span className="rw-disc">
+                  <SoftShadow shadows={RW_DISC_SHADOW} radius="circle" />
                   <span className="rw-label">{thumb && <img src={thumb} alt="" draggable={false} />}</span>
                 </span>
-                {thumb ? <img className="rw-sleeve" src={thumb} alt="" draggable={false} /> : <span className="rw-sleeve bg-ink-hi/[0.06]" />}
+                <span className={`rw-sleeve${thumb ? "" : " bg-ink-hi/[0.06]"}`}>
+                  <SoftShadow shadows={RW_SLEEVE_SHADOW} radius={5} />
+                  {thumb && <img src={thumb} alt="" draggable={false} />}
+                </span>
               </span>
               <span className="mt-3 flex gap-1.5 text-[14px] font-semibold leading-snug text-ink-hi">
                 <span className="shrink-0 text-ink-faint tabular-nums">{i + 1}</span>
@@ -1042,8 +1116,13 @@ function ShareSheet({ make, fileName, onClose }: { make: () => Promise<Blob>; fi
   return createPortal(
     <div className="rp-share-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()} role="dialog" aria-modal="true" aria-label="Share your Replay">
       <div className="rp-share">
-        <div className="rp-share-preview">
-          {card ? <img src={card.url} alt="Your Replay card" /> : failed ? null : <div className="skeleton h-full w-full" />}
+        <SoftShadow shadows={[{ x: 0, y: 30, blur: 80, alpha: 0.6 }]} radius={24} />
+        {/* The card's shadow sits on a shell: the card itself clips its picture. */}
+        <div className="rp-share-shell">
+          <SoftShadow shadows={[{ x: 0, y: 18, blur: 40, alpha: 0.5 }]} radius={18} />
+          <div className="rp-share-preview">
+            {card ? <img src={card.url} alt="Your Replay card" /> : failed ? null : <div className="skeleton h-full w-full" />}
+          </div>
         </div>
         <div className="flex min-w-0 flex-col">
           <div className="flex items-start justify-between gap-3">

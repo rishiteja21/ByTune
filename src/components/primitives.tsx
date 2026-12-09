@@ -9,6 +9,7 @@ import { AlertTriangle, ChevronLeft, ChevronRight, Music2, Play, type LucideIcon
 import { extractPalette, type Palette } from "../lib/ambient";
 import { upgradeArtwork } from "../lib/artwork";
 import { useUI } from "../stores/ui";
+import { SHEET_SHADOW, SoftShadow } from "./SoftShadow";
 
 /* ============================================================ layout */
 
@@ -622,12 +623,13 @@ export function Dialog() {
         role="dialog"
         aria-modal="true"
         aria-label={req.title}
-        className={`relative ${req.multiline ? "w-[min(560px,calc(100vw-48px))]" : "w-[min(420px,calc(100vw-48px))]"} rounded-2xl glass-strong p-6 animate-pop-in`}
+        className={`relative isolate ${req.multiline ? "w-[min(560px,calc(100vw-48px))]" : "w-[min(420px,calc(100vw-48px))]"} rounded-2xl glass-strong p-6 animate-pop-in`}
         tabIndex={-1}
         ref={(el) => {
           if (el && !hasInput) el.focus();
         }}
       >
+        <SoftShadow shadows={SHEET_SHADOW} radius={16} />
         <h2 className={`font-display text-lg font-bold tracking-tight ${req.danger ? "text-red-300" : "text-ink-hi"}`}>
           {req.title}
         </h2>
