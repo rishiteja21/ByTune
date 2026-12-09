@@ -52,7 +52,7 @@ import { useUI, type MenuItem } from "../stores/ui";
 import { upgradeArtwork } from "../lib/artwork";
 import { useDrag } from "../lib/dnd";
 import { shortTitle } from "../lib/format";
-import { addSongsToPlaylists, newPlaylistWith } from "../lib/devicePlaylists";
+import { addSongsToPlaylists, newPlaylistWith, toggleLikeSong } from "../lib/devicePlaylists";
 import { FitText } from "./FitText";
 import { SLEEP_MAX_MINUTES, formatSleepLeft, parseSleepMinutes, useSleepTimer } from "../lib/sleepTimer";
 
@@ -235,7 +235,7 @@ export function PlayerBar() {
       {
         label: liked ? "Remove from Liked Songs" : "Add to Liked Songs",
         icon: Heart,
-        action: () => lib.toggleLike(track),
+        action: () => toggleLikeSong(track),
       },
       {
         label: "Add to playlist",

@@ -17,12 +17,13 @@
  * index. The scan result is persisted in the `local-library` store, so the
  * view renders instantly from cache and only rescans on request.
  */
-import { app } from "electron";
+import { app, nativeImage } from "electron";
 import * as crypto from "crypto";
 import * as fs from "fs";
+import * as os from "os";
 import * as path from "path";
 import * as persist from "./persist";
-import { isUnderPath } from "./local-paths";
+import { folderHolds, isUnderPath } from "./local-paths";
 import { isKnownAudio, isPlayableAudio, unplayableFormat } from "./audio-types";
 
 export interface LocalTrack {
@@ -54,6 +55,8 @@ export interface LocalFolderEntry {
   displayName?: string;
   /** 0 for entries carried over from the pre-1.1 single-folder format */
   addedAt: number;
+  /** subfolders removed from ByTune while imported inside this folder: the scan leaves them out of it */
+  skip?: string[];
 }
 
 export interface LocalLibrary {
@@ -105,14 +108,21 @@ const NON_MUSIC_PATHS = [
 ];
 const NON_MUSIC_NAMES = ["voice", "recording", "record_", "call_", "memo", "note", "audio_", "clip"];
 
+/**
+ * A path as the file system tells files apart: lowercase on Windows and macOS,
+ * whose file systems ignore case (erring toward "same file" never indexes one
+ * twice), exact on Linux, where Song.mp3 and song.mp3 are two files.
+ */
+const CASE_SENSITIVE = os.platform() === "linux";
+const caseKey = (p: string): string => (CASE_SENSITIVE ? p : p.toLowerCase());
+
 function hashPath(p: string): string {
-  return crypto.createHash("sha1").update(p.toLowerCase()).digest("hex").slice(0, 16);
+  return crypto.createHash("sha1").update(caseKey(p)).digest("hex").slice(0, 16);
 }
 
 /**
- * Canonical folder identity: absolute, separator-clean, compared lowercase
- * (same convention as the track-id hash — Windows paths are case-insensitive
- * and erring toward "same folder" can never create duplicate indexes).
+ * Canonical folder identity: absolute, separator-clean, compared as the file
+ * system compares names (caseKey, the same convention as the track-id hash).
  */
 function normalizeFolderPath(p: string): string | null {
   if (typeof p !== "string" || !p.trim()) return null;
@@ -127,7 +137,7 @@ function normalizeFolderPath(p: string): string | null {
 }
 
 function folderKey(p: string): string {
-  return p.toLowerCase();
+  return caseKey(p);
 }
 
 function isNonMusic(relPath: string, fileName: string): boolean {
@@ -153,7 +163,7 @@ function toFolderEntry(raw: unknown): LocalFolderEntry | null {
     return norm ? { path: norm, name: path.basename(norm) || norm, addedAt: 0 } : null;
   }
   if (raw && typeof raw === "object") {
-    const o = raw as { path?: unknown; name?: unknown; displayName?: unknown; addedAt?: unknown };
+    const o = raw as { path?: unknown; name?: unknown; displayName?: unknown; addedAt?: unknown; skip?: unknown };
     const norm = normalizeFolderPath(typeof o.path === "string" ? o.path : "");
     if (!norm) return null;
     const entry: LocalFolderEntry = {
@@ -162,6 +172,13 @@ function toFolderEntry(raw: unknown): LocalFolderEntry | null {
       addedAt: typeof o.addedAt === "number" ? o.addedAt : 0,
     };
     if (typeof o.displayName === "string" && o.displayName.trim()) entry.displayName = o.displayName;
+    // Only real subfolders of this one, each once.
+    const skip = new Map<string, string>();
+    for (const s of Array.isArray(o.skip) ? o.skip.slice(0, MAX_FOLDERS) : []) {
+      const sub = normalizeFolderPath(typeof s === "string" ? s : "");
+      if (sub && folderKey(sub) !== folderKey(norm) && isUnderPath(sub, norm)) skip.set(folderKey(sub), sub);
+    }
+    if (skip.size) entry.skip = [...skip.values()];
     return entry;
   }
   return null;
@@ -294,10 +311,13 @@ function containsAudio(dir: string, root: string, depth: number): boolean {
 
 /**
  * Immediate subfolders of root that contain music anywhere inside. Importing
- * a parent keeps its own entry (the aggregate) and additionally pins one
- * entry per music-bearing child; deeper structure stays inside those
- * collections — the scan is always recursive, so nothing is ever flattened
- * and no empty subfolder entries are created.
+ * a parent pins one entry per music-bearing child, and keeps its own entry
+ * for what none of them holds (songs loose in it); Local Music shows the
+ * parent only when it holds such songs (folderCollections). A music folder
+ * that appears in the parent later gets its entry at the next scan
+ * (addNewSubfolders). Deeper structure stays inside those collections: the
+ * scan is always recursive, so nothing is ever flattened and no empty
+ * subfolder entries are created.
  */
 function musicSubfolders(root: string): string[] {
   let entries: fs.Dirent[];
@@ -316,11 +336,12 @@ function musicSubfolders(root: string): string[] {
 }
 
 /**
- * Import folders for the Local library. A picked parent expands into itself
- * plus its immediate music-bearing subfolders, so one import can represent a
- * whole organized tree. Selecting the same folder twice is a no-op; a parent
- * and its child may BOTH be imported — the scan deduplicates the physical
- * files, and each collection scopes its own view.
+ * Import folders for the Local library. A picked parent expands into its
+ * immediate music-bearing subfolders, each its own collection, plus its own
+ * entry for whatever they don't hold, so one import can represent a whole
+ * organized tree. Selecting the same folder twice is a no-op; a parent and
+ * its child may BOTH be imported: the scan deduplicates the physical files,
+ * and each file shows in the deepest folder that holds it.
  */
 export function addLibraryFolders(paths: unknown): Promise<AddFoldersResult> {
   return mutateLibrary(() => addLibraryFoldersExclusive(paths));
@@ -365,6 +386,30 @@ async function addLibraryFoldersExclusive(paths: unknown): Promise<AddFoldersRes
 }
 
 /**
+ * Music folders that appeared inside a picked parent since its import become
+ * folders of their own, as they would have at the import. A parent is a
+ * folder with others imported inside it, or with subfolders removed from it;
+ * those removed stay out, and a folder imported on its own keeps everything
+ * in it as one collection.
+ */
+async function addNewSubfolders(): Promise<void> {
+  const lib = readLocalLibrary();
+  const known = new Set(lib.folders.map((f) => folderKey(f.path)));
+  let added = false;
+  for (const parent of [...lib.folders]) {
+    const isParent = (parent.skip?.length ?? 0) > 0 || lib.folders.some((g) => g !== parent && isUnderPath(g.path, parent.path));
+    if (!isParent) continue;
+    for (const sub of musicSubfolders(parent.path)) {
+      if (known.has(folderKey(sub)) || !folderHolds(parent, sub) || lib.folders.length >= MAX_FOLDERS) continue;
+      lib.folders.push(newFolderEntry(sub));
+      known.add(folderKey(sub));
+      added = true;
+    }
+  }
+  if (added) await saveLocalLibrary(lib);
+}
+
+/**
  * Set a ByTune-only display name for an imported folder. Empty/blank clears
  * the custom name (back to the folder's own). Never touches the filesystem.
  */
@@ -386,9 +431,11 @@ async function renameLibraryFolderExclusive(p: string, displayName: unknown): Pr
 }
 
 /**
- * Drop a folder from the library: the entry goes and its tracks with it,
- * unless another remaining root still covers them (parent imported alongside
- * a child). The disk folder and its files are never touched.
+ * Drop a folder from the library: the entry goes and its tracks with it. A
+ * folder imported inside another (a picked parent's subfolder) is left out of
+ * that one too, so its songs go and a rescan doesn't bring them back through
+ * the parent; a parent left holding nothing goes as well. The disk folder and
+ * its files are never touched.
  */
 export function removeLibraryFolder(p: string): Promise<LocalLibrary> {
   return mutateLibrary(() => removeLibraryFolderExclusive(p));
@@ -401,7 +448,14 @@ async function removeLibraryFolderExclusive(p: string): Promise<LocalLibrary> {
   const key = folderKey(norm);
   if (!lib.folders.some((f) => folderKey(f.path) === key)) return lib;
   lib.folders = lib.folders.filter((f) => folderKey(f.path) !== key);
-  lib.tracks = lib.tracks.filter((t) => lib.folders.some((f) => isUnderPath(t.path, f.path)));
+  const parents = lib.folders.filter((f) => isUnderPath(norm, f.path));
+  for (const f of parents) f.skip = [...(f.skip ?? []).filter((s) => folderKey(s) !== key), norm];
+  lib.tracks = lib.tracks.filter((t) => lib.folders.some((f) => folderHolds(f, t.path)));
+  // Innermost first, so a parent emptied by its emptied child goes too.
+  for (const f of parents.sort((a, b) => b.path.length - a.path.length)) {
+    const holdsFolders = lib.folders.some((g) => g !== f && isUnderPath(g.path, f.path));
+    if (!holdsFolders && !lib.tracks.some((t) => folderHolds(f, t.path))) lib.folders = lib.folders.filter((g) => g !== f);
+  }
   await saveLocalLibrary(lib);
   return lib;
 }
@@ -431,46 +485,145 @@ async function setLibraryFoldersExclusive(folders: string[]): Promise<LocalLibra
     next.push(byKey.get(key) ?? newFolderEntry(norm));
   }
   lib.folders = next;
-  lib.tracks = lib.tracks.filter((t) => next.some((e) => isUnderPath(t.path, e.path)));
+  lib.tracks = lib.tracks.filter((t) => next.some((e) => folderHolds(e, t.path)));
   await saveLocalLibrary(lib);
   return lib;
 }
 
-/** Extract the cover; a changed file re-extracts instead of reusing stale art. */
-let artDirEnsured = false;
-function extractArt(
-  hash: string,
-  picture: { data: Uint8Array; format: string } | undefined,
-  refresh: boolean
-): string | undefined {
-  // A crafted APIC frame can be hundreds of MB — hard-cap the extracted cover
-  // so one hostile file cannot blow up main-process memory or the disk cache.
-  const MAX_ART_BYTES = 8 * 1024 * 1024;
+/* ------------------------------ cover art ------------------------------ */
+// Covers are kept once per distinct picture, scaled down: the hash of a picture's bytes names its file
+// in userData/local-art, so all the songs of an album share one. (They used to keep a full-size copy
+// per song, named by the song's path: 1.8 GB for 4,500 songs in issue #37.)
+
+/** A cover's longest side here: as sharp as full-screen Now Playing shows it. */
+const ART_SIDE = 1000;
+const ART_QUALITY = 82;
+/** A JPEG this small, and no bigger than ART_SIDE, is kept as it came rather than encoded again. */
+const KEEP_AS_IS_BYTES = 300 * 1024;
+/** Covers a tag can carry are capped: a crafted APIC frame can be hundreds of MB. */
+const MAX_ART_BYTES = 8 * 1024 * 1024;
+/** A cover file this new may belong to a scan still in flight: tidying leaves it for next time. */
+const PRUNE_GRACE_MS = 10 * 60 * 1000;
+const ART_NAME = /^[a-f0-9]{16}\.(jpg|png)$/;
+
+const artDir = (): string => path.join(app.getPath("userData"), "local-art");
+const isJpeg = (b: Buffer): boolean => b.length > 3 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff;
+const isPng = (b: Buffer): boolean => b.length > 8 && b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47;
+
+/** A picture kept as a cover: its localart:// URL, or undefined when it isn't one this keeps. */
+function storeArt(data: Buffer): string | undefined {
+  const hash = crypto.createHash("sha1").update(data).digest("hex").slice(0, 16);
+  const dir = artDir();
+  for (const ext of ["jpg", "png"]) {
+    if (fs.existsSync(path.join(dir, `${hash}.${ext}`))) return `localart://${hash}.${ext}`;
+  }
+  let out: Buffer | null = null;
+  let ext = "jpg";
+  const img = nativeImage?.createFromBuffer(data);
+  if (img && !img.isEmpty()) {
+    const { width, height } = img.getSize();
+    const side = Math.max(width, height);
+    if (isJpeg(data) && side <= ART_SIDE && data.length <= KEEP_AS_IS_BYTES) {
+      out = data;
+    } else {
+      const k = Math.min(1, ART_SIDE / side);
+      const sized = k < 1 ? img.resize({ width: Math.max(1, Math.round(width * k)), height: Math.max(1, Math.round(height * k)), quality: "best" }) : img;
+      out = sized.toJPEG(ART_QUALITY);
+    }
+  } else if (data.length <= KEEP_AS_IS_BYTES && (isJpeg(data) || isPng(data))) {
+    // One Electron can't read here: a small JPEG or PNG still shows as it came.
+    out = data;
+    ext = isPng(data) ? "png" : "jpg";
+  }
+  if (!out?.length) return undefined;
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, `${hash}.${ext}`), out);
+  return `localart://${hash}.${ext}`;
+}
+
+/** A song's cover from its tags. */
+function extractArt(picture: { data: Uint8Array; format: string } | undefined): string | undefined {
   if (!picture?.data?.length || picture.data.length > MAX_ART_BYTES) return undefined;
   try {
-    const dir = path.join(app.getPath("userData"), "local-art");
-    // One mkdir per process, not one per parsed track — the directory only
-    // disappears if something deletes it while we hold userData.
-    if (!artDirEnsured) {
-      fs.mkdirSync(dir, { recursive: true });
-      artDirEnsured = true;
-    }
-    const ext = picture.format.includes("png") ? "png" : "jpg";
-    const file = path.join(dir, `${hash}.${ext}`);
-    if (refresh) {
-      for (const e of ["jpg", "png"]) {
-        try {
-          fs.unlinkSync(path.join(dir, `${hash}.${e}`));
-        } catch {
-          /* absent */
-        }
-      }
-    }
-    if (!fs.existsSync(file)) fs.writeFileSync(file, Buffer.from(picture.data));
-    return `localart://${hash}.${ext}`;
+    return storeArt(Buffer.from(picture.data));
   } catch {
     return undefined;
   }
+}
+
+/** A cover cached the old way (a full-size copy for this one song, named by its path): its file name. */
+function oldArtName(t: LocalTrack): string | null {
+  const m = /^localart:\/\/([a-f0-9]{16})\.(jpg|png)$/.exec(t.art ?? "");
+  return m && m[1] === hashPath(t.path) ? `${m[1]}.${m[2]}` : null;
+}
+
+/** An old-way cover kept the new way; undefined when its file is gone or isn't a picture. */
+function upgradeOldArt(name: string): string | undefined {
+  try {
+    const data = fs.readFileSync(path.join(artDir(), name));
+    return data.length <= MAX_ART_BYTES ? storeArt(data) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** Removes cached covers no song points at any more: old-way copies, songs gone, covers changed. */
+function pruneArt(): void {
+  const keep = new Set<string>();
+  for (const t of [...readLocalLibrary().tracks, ...openedFiles()]) {
+    const name = (t.art ?? "").replace(/^localart:\/\//, "");
+    if (ART_NAME.test(name)) keep.add(name);
+  }
+  let names: string[];
+  try {
+    names = fs.readdirSync(artDir());
+  } catch {
+    return;
+  }
+  const now = Date.now();
+  for (const name of names) {
+    if (keep.has(name) || !ART_NAME.test(name)) continue;
+    const file = path.join(artDir(), name);
+    try {
+      if (now - fs.statSync(file).mtimeMs >= PRUNE_GRACE_MS) fs.unlinkSync(file);
+    } catch {
+      /* gone already, or in use */
+    }
+  }
+}
+
+/** Scans, opened files and the cache upgrade write and tidy covers: one at a time. */
+let artChain: Promise<unknown> = Promise.resolve();
+function withArt<T>(work: () => Promise<T>): Promise<T> {
+  const run = artChain.catch(() => undefined).then(work);
+  artChain = run;
+  return run;
+}
+
+/**
+ * Once, at start: covers cached the old way go to the new cache (one small file per distinct cover),
+ * the songs point at those, and what no song uses any more is removed. Quick when there's nothing to do.
+ */
+export function upgradeArtCache(): Promise<void> {
+  return withArt(async () => {
+    const moved = new Map<string, string | undefined>();
+    for (const t of [...readLocalLibrary().tracks, ...openedFiles()]) {
+      const old = oldArtName(t);
+      if (!old || moved.has(t.art as string)) continue;
+      moved.set(t.art as string, upgradeOldArt(old));
+      // One cover at a time, so the main process stays free for everything else.
+      await new Promise((r) => setImmediate(r));
+    }
+    if (moved.size > 0) {
+      const repoint = (t: LocalTrack): LocalTrack => (t.art && moved.has(t.art) ? { ...t, art: moved.get(t.art) } : t);
+      await mutateLibrary(async () => {
+        const current = readLocalLibrary();
+        await saveLocalLibrary({ ...current, tracks: current.tracks.map(repoint) });
+      });
+      await saveOpened(openedFiles().map(repoint));
+    }
+    pruneArt();
+  });
 }
 
 /**
@@ -517,8 +670,8 @@ async function readTrackFile(abs: string, stat: fs.Stats, stillCurrent: () => vo
       duration: parsedDuration(meta.format.duration),
       codec: bounded(meta.format.codec)?.toLowerCase(),
       gainDb: Number.isFinite(c.replaygain_track_gain?.dB) ? c.replaygain_track_gain?.dB : undefined,
-      // Re-parsed (mtime changed) → refresh the extracted cover too.
-      art: extractArt(hashPath(abs), c.picture?.[0], true),
+      // A changed cover is a new picture with its own file; the old one goes at the next tidy.
+      art: extractArt(c.picture?.[0]),
     };
   } catch {
     stillCurrent();
@@ -526,16 +679,28 @@ async function readTrackFile(abs: string, stat: fs.Stats, stillCurrent: () => vo
   }
 }
 
-export async function scanLibrary(
+/** Scans the folders, then tidies the cover cache; one at a time with the other cover work. */
+export function scanLibrary(filterNonMusic: boolean, onProgress?: (done: number, total: number) => void): Promise<LocalLibrary> {
+  return withArt(async () => {
+    const saved = await scanLibraryNow(filterNonMusic, onProgress);
+    pruneArt();
+    return saved;
+  });
+}
+
+async function scanLibraryNow(
   filterNonMusic: boolean,
   onProgress?: (done: number, total: number) => void
 ): Promise<LocalLibrary> {
   const generation = libraryGeneration;
+  await mutateLibrary(addNewSubfolders);
   const existing = readLocalLibrary();
   const folders = existing.folders;
   const files: { abs: string; rel: string }[] = [];
   const seen = new Set<string>();
   for (const folder of folders) {
+    // Subfolders removed from ByTune on their own stay out of their parent's scan.
+    const removed = new Set((folder.skip ?? []).map(folderKey));
     const walk = (dir: string, depth: number): void => {
       if (depth > MAX_WALK_DEPTH) return;
       let entries: fs.Dirent[];
@@ -548,11 +713,11 @@ export async function scanLibrary(
         if (e.name.startsWith(".")) continue;
         const abs = path.join(dir, e.name);
         if (e.isDirectory()) {
-          walk(abs, depth + 1);
+          if (!removed.has(folderKey(abs))) walk(abs, depth + 1);
         } else if (e.isFile() && isKnownAudio(e.name)) {
           // One physical file reachable through two imported roots (a parent
           // and its child both added) is indexed once.
-          const key = abs.toLowerCase();
+          const key = caseKey(abs);
           if (seen.has(key)) continue;
           seen.add(key);
           files.push({ abs, rel: path.relative(folder.path, abs) });
@@ -587,9 +752,17 @@ export async function scanLibrary(
     // it predates the format fields (codec, ReplayGain …): those read once more.
     if (prev && prev.mtime === Math.floor(stat.mtimeMs) && prev.codec !== undefined) {
       const format = unplayableFormat(prev.path, prev.codec);
-      if (format) leaveOut(format);
-      else tracks.push(prev);
-      continue;
+      if (format) {
+        leaveOut(format);
+        continue;
+      }
+      // A cover cached the old way goes to the new cache; one whose file is gone is read from the song again below.
+      const old = oldArtName(prev);
+      const art = old ? upgradeOldArt(old) : prev.art;
+      if (!old || art) {
+        tracks.push(old ? { ...prev, art } : prev);
+        continue;
+      }
     }
     // WMA and AIFF show by their extension; ALAC needs its tags read (it shares .m4a with AAC).
     const byExtension = unplayableFormat(f.abs);
@@ -620,13 +793,17 @@ export async function scanLibrary(
   // The scan is long-lived; a rename/add/remove that ran while files were
   // being parsed must survive the scan's save. Serialized with the other
   // mutations, and the folder list is re-read at commit time — the scan
-  // contributes its tracks, never a stale folder snapshot.
+  // contributes its tracks (those the folders still hold), never a stale
+  // folder snapshot.
+  let saved = lib;
   await mutateLibrary(async () => {
-    await saveLocalLibrary({ ...lib, folders: readLocalLibrary().folders }, generation);
+    const current = readLocalLibrary().folders;
+    saved = { ...lib, folders: current, tracks: tracks.filter((t) => current.some((f) => folderHolds(f, t.path))) };
+    await saveLocalLibrary(saved, generation);
   });
   checkGeneration(generation);
   onProgress?.(files.length, files.length);
-  return lib;
+  return saved;
 }
 
 /** Read one extracted cover off disk for the localart:// protocol. */
@@ -682,7 +859,12 @@ async function saveOpened(list: LocalTrack[]): Promise<void> {
 
 /** Read these files and add them to the opened list. Folders, other files and what can't play are skipped;
  *  `unplayable` names the formats of the audio files left out ("WMA", "ALAC"). */
-export async function openFiles(paths: string[]): Promise<{ tracks: LocalTrack[]; unplayable: string[] }> {
+/** Files opened with ByTune: read, their covers kept (one at a time with the other cover work). */
+export function openFiles(paths: string[]): Promise<{ tracks: LocalTrack[]; unplayable: string[] }> {
+  return withArt(() => openFilesNow(paths));
+}
+
+async function openFilesNow(paths: string[]): Promise<{ tracks: LocalTrack[]; unplayable: string[] }> {
   const tracks: LocalTrack[] = [];
   const unplayable: string[] = [];
   for (const p of paths) {

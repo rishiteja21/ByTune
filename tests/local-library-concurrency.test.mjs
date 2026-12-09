@@ -8,7 +8,8 @@ import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
 
 /**
- * Local-library Windows-path and concurrency regressions run against the REAL
+ * Local-library Windows-path and concurrency regressions, and how a picked
+ * parent's subfolders come in and go out, run against the REAL
  * module (bundled with esbuild) in this process. Only "./persist" is replaced
  * — with the real atomic-write semantics on a scratch directory — and the
  * "music-metadata" dynamic import is intercepted. No Electron runtime needed:
@@ -143,5 +144,106 @@ test("mutating saves commit in call order — the last mutation wins", async () 
     const saved = h.api.readLocalLibrary();
     assert.equal(saved.folders.length, 2);
     assert.equal(saved.folders[0].displayName, "First");
+  } finally { h.cleanup(); }
+});
+
+/* A picked parent: its music-bearing subfolders are imported as folders of their own. */
+const mkTree = (dir) => {
+  const music = path.join(dir, "Music");
+  for (const [sub, n] of [["English", 3], ["Hindi", 2], ["Other", 1]]) mkMusicDir(music, sub, n);
+  return music;
+};
+
+test("picking a parent imports its music-bearing subfolders along with it", async () => {
+  const h = await loadLocalLibrary();
+  try {
+    const music = mkTree(h.dir);
+    fs.mkdirSync(path.join(music, "Empty"));
+    const res = await h.api.addLibraryFolders([music]);
+    assert.deepEqual(res.added.map((f) => path.basename(f.path)), ["Music", "English", "Hindi", "Other"]);
+    await h.api.scanLibrary(false);
+    assert.equal(h.api.readLocalLibrary().tracks.length, 6);
+  } finally { h.cleanup(); }
+});
+
+test("removing a picked parent's subfolder takes its songs out, and a rescan doesn't bring them back", async () => {
+  const h = await loadLocalLibrary();
+  try {
+    const music = mkTree(h.dir);
+    await h.api.addLibraryFolders([music]);
+    await h.api.scanLibrary(false);
+    const other = path.join(music, "Other");
+    await h.api.removeLibraryFolder(other);
+    const after = h.api.readLocalLibrary();
+    assert.deepEqual(after.folders.map((f) => path.basename(f.path)), ["Music", "English", "Hindi"]);
+    assert.equal(after.tracks.length, 5, "its song went with it, though the parent holds that folder on disk");
+    assert.deepEqual(after.folders[0].skip, [other]);
+    const rescanned = await h.api.scanLibrary(false);
+    assert.equal(rescanned.tracks.length, 5, "the rescan leaves it out of the parent");
+    assert.equal(h.api.readLocalLibrary().tracks.length, 5);
+    // Picked again, it's back as a folder of its own.
+    await h.api.addLibraryFolders([other]);
+    await h.api.scanLibrary(false);
+    assert.equal(h.api.readLocalLibrary().tracks.length, 6);
+  } finally { h.cleanup(); }
+});
+
+test("removing the last subfolder of a parent that holds nothing else removes the parent too", async () => {
+  const h = await loadLocalLibrary();
+  try {
+    const music = mkTree(h.dir);
+    await h.api.addLibraryFolders([music]);
+    await h.api.scanLibrary(false);
+    for (const sub of ["English", "Hindi"]) await h.api.removeLibraryFolder(path.join(music, sub));
+    assert.equal(h.api.readLocalLibrary().folders.length, 2, "the parent stays while a subfolder is left");
+    await h.api.removeLibraryFolder(path.join(music, "Other"));
+    assert.deepEqual(h.api.readLocalLibrary().folders, []);
+    assert.deepEqual(h.api.readLocalLibrary().tracks, []);
+  } finally { h.cleanup(); }
+});
+
+test("a parent with songs of its own stays when its subfolders go", async () => {
+  const h = await loadLocalLibrary();
+  try {
+    const music = mkTree(h.dir);
+    fs.writeFileSync(path.join(music, "loose.mp3"), "audio");
+    await h.api.addLibraryFolders([music]);
+    await h.api.scanLibrary(false);
+    for (const sub of ["English", "Hindi", "Other"]) await h.api.removeLibraryFolder(path.join(music, sub));
+    const after = h.api.readLocalLibrary();
+    assert.deepEqual(after.folders.map((f) => path.basename(f.path)), ["Music"]);
+    assert.deepEqual(after.tracks.map((t) => path.basename(t.path)), ["loose.mp3"]);
+  } finally { h.cleanup(); }
+});
+
+test("a rescan adds a music folder that appeared inside a picked parent as a folder of its own", async () => {
+  const h = await loadLocalLibrary();
+  try {
+    const music = mkTree(h.dir);
+    await h.api.addLibraryFolders([music]);
+    await h.api.scanLibrary(false);
+    mkMusicDir(music, "Korean", 2);
+    fs.mkdirSync(path.join(music, "Covers"));
+    const lib = await h.api.scanLibrary(false);
+    assert.deepEqual(lib.folders.map((f) => path.basename(f.path)), ["Music", "English", "Hindi", "Other", "Korean"],
+      "a folder without music stays out");
+    assert.equal(lib.tracks.length, 8);
+    assert.deepEqual(h.api.readLocalLibrary().folders.map((f) => path.basename(f.path)), lib.folders.map((f) => path.basename(f.path)));
+  } finally { h.cleanup(); }
+});
+
+test("a rescan never brings back a subfolder removed from its parent, and leaves a folder imported on its own whole", async () => {
+  const h = await loadLocalLibrary();
+  try {
+    const music = mkTree(h.dir);
+    await h.api.addLibraryFolders([music]);
+    await h.api.scanLibrary(false);
+    await h.api.removeLibraryFolder(path.join(music, "Other"));
+    const own = mkMusicDir(h.dir, "Albums", 1);
+    await h.api.addLibraryFolders([own]);
+    mkMusicDir(own, "Live", 1);
+    const lib = await h.api.scanLibrary(false);
+    assert.deepEqual(lib.folders.map((f) => path.basename(f.path)), ["Music", "English", "Hindi", "Albums"]);
+    assert.equal(lib.tracks.length, 7, "Albums keeps its new subfolder's song inside it");
   } finally { h.cleanup(); }
 });

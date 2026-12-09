@@ -22,7 +22,7 @@ import { playPlaylist } from "./playlist";
 import { copyLink, youtubeAlbumLink, youtubePlaylistLink } from "./playlistShare";
 import { requireBridge } from "./bridge";
 import { useLibrary, type Playlist } from "../stores/library";
-import { addSongsToPlaylists, newPlaylistWith } from "./devicePlaylists";
+import { addSongsToPlaylists, newPlaylistWith, toggleLikeSong } from "./devicePlaylists";
 import { usePlayer } from "../stores/player";
 import { useUI, type MenuItem } from "../stores/ui";
 import type { BrowseItem, Track } from "../types";
@@ -60,7 +60,7 @@ export function trackMenuItems(track: Track): MenuItem[] {
       separatorBefore: true,
       label: liked ? "Remove from Liked" : "Add to Liked",
       icon: Heart,
-      action: () => useLibrary.getState().toggleLike(track),
+      action: () => toggleLikeSong(track),
     },
   ];
 

@@ -1,6 +1,7 @@
 import { Fragment } from "react";
 import { AlertCircle, Check, Heart, Loader2, MoreHorizontal, Pause, Play } from "lucide-react";
 import { useLibrary } from "../stores/library";
+import { toggleLikeSong } from "../lib/devicePlaylists";
 import { usePlayer } from "../stores/player";
 import { tintHoverHandlers, useUI, type MenuItem } from "../stores/ui";
 import { trackMenuItems } from "../lib/trackActions";
@@ -50,7 +51,6 @@ interface TrackRowProps {
 
 function TrackRow({ track, index, isCurrent, isPlaying, onPlay, menuFor, showAlbum, onHover }: TrackRowProps) {
   const liked = useLibrary((s) => s.liked.some((t) => t.id === track.id));
-  const toggleLike = useLibrary((s) => s.toggleLike);
   const openContextMenu = useUI((s) => s.openContextMenu);
   const navigate = useUI((s) => s.navigate);
   const drag = useDrag({ track });
@@ -148,7 +148,7 @@ function TrackRow({ track, index, isCurrent, isPlaying, onPlay, menuFor, showAlb
         <button
           onClick={(e) => {
             e.stopPropagation();
-            toggleLike(track);
+            toggleLikeSong(track);
           }}
           title={liked ? "Remove from Liked" : "Add to Liked"}
           aria-label={liked ? "Remove from Liked" : "Add to Liked"}

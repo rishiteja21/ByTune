@@ -1,8 +1,10 @@
 /**
  * Local music — the user's imported folders as independent collections.
- * The list view shows every imported folder (a picked parent appears with
- * its music-bearing subfolders); opening one scopes songs/albums/artists to
- * it, and its Folders tab walks the folders inside it one level at a time.
+ * The list view shows each imported folder (a picked parent's music-bearing
+ * subfolders are their own, and the parent shows only songs none of them
+ * holds, or not at all when that's nothing); opening one scopes
+ * songs/albums/artists to it, and its Folders tab walks the folders inside it
+ * one level at a time.
  * "All songs" keeps the whole index in one list. Scanning lives in the
  * main process; this view renders from the persisted cache and rescans on
  * request. Renames and removals only edit ByTune's metadata/index — the
@@ -38,7 +40,7 @@ import { FitText } from "../components/FitText";
 import { collectionFacts } from "../lib/collection";
 import { shortTitle } from "../lib/format";
 import { usePlayer } from "../stores/player";
-import { isUnderPath } from "../../electron/local-paths";
+import { folderCollections, isUnderPath } from "../../electron/local-paths";
 import { useSettings } from "../stores/settings";
 import { useUI } from "../stores/ui";
 import type { FolderStatus, LocalFolderEntry, LocalTrack } from "../../electron/local-library";
@@ -102,9 +104,11 @@ export function LocalMusicView() {
   const navigate = useUI((s) => s.navigate);
   const routeParam = useUI((s) => (s.view.name === "local" ? s.view.param ?? null : null));
 
+  // The folders as collections, each with the songs it shows (a song shows in the deepest imported folder holding it).
+  const collections = useMemo(() => (lib ? folderCollections(lib.folders, lib.tracks) : []), [lib]);
   const openFolder = useMemo(
-    () => (routeParam && routeParam !== ALL ? lib?.folders.find((f) => f.path === routeParam) ?? null : null),
-    [routeParam, lib]
+    () => (routeParam && routeParam !== ALL ? collections.find((c) => c.folder.path === routeParam)?.folder ?? null : null),
+    [routeParam, collections]
   );
   // A param pointing at a folder that is no longer imported reads as the list.
   const openPath = routeParam === ALL || routeParam === OPENED || openFolder ? routeParam : null;
@@ -185,10 +189,13 @@ export function LocalMusicView() {
         return;
       }
       settings.setLocalMusicFolder(dir);
-      const scanned = await window.bytune.scanLibrary(settings.filterNonMusicAudio);
-      setLib(scanned as LibState);
+      const scanned = (await window.bytune.scanLibrary(settings.filterNonMusicAudio)) as LibState;
+      setLib(scanned);
       void refresh();
-      toast(n === 1 ? `Imported "${res.added[0].name}"` : `Imported ${n} folders`, "success");
+      // The new collections: a picked parent that only contains its subfolders isn't one.
+      const shown = folderCollections(scanned.folders, scanned.tracks).filter(({ folder }) => res.added.some((a: LocalFolderEntry) => a.path === folder.path));
+      if (shown.length === 0) toast("That folder is already in your library", "info");
+      else toast(shown.length === 1 ? `Imported "${shown[0].folder.name}"` : `Imported ${shown.length} folders`, "success");
     } catch {
       toast("Couldn't import that folder", "error");
     } finally {
@@ -237,15 +244,13 @@ export function LocalMusicView() {
     });
   };
 
-  // The collection's slice of the index: everything, or the tracks physically
-  // under the open folder (a shared parent/child file shows in both collections).
+  // The collection's slice of the index: everything, or the songs the open folder shows.
   const scoped: LocalTrack[] = useMemo(() => {
-    const all = lib?.tracks ?? [];
     if (!openPath) return [];
-    if (openPath === ALL) return all;
+    if (openPath === ALL) return lib?.tracks ?? [];
     if (openPath === OPENED) return opened;
-    return all.filter((t) => isUnderPath(t.path, openPath));
-  }, [lib, openPath, opened]);
+    return collections.find((c) => c.folder.path === openPath)?.files ?? [];
+  }, [lib, openPath, opened, collections]);
 
   const tracks: (Track & { mtime: number })[] = useMemo(() => {
     let out = scoped.map(localToTrack);
@@ -368,7 +373,7 @@ export function LocalMusicView() {
           covers={lib.tracks.map((t) => t.art)}
           facts={
             <>
-              {[facts.songs, `${lib.folders.length} folder${lib.folders.length === 1 ? "" : "s"}`, scannedLabel].filter(Boolean).join(" · ")}
+              {[facts.songs, `${collections.length} folder${collections.length === 1 ? "" : "s"}`, scannedLabel].filter(Boolean).join(" · ")}
               {leftOut && <span className="block mt-1.5 text-[13px] text-white/55">{leftOut}</span>}
             </>
           }
@@ -422,8 +427,7 @@ export function LocalMusicView() {
               onPlay={everything.length ? () => playLocal(everything) : undefined}
             />
           )}
-          {lib.folders.map((f) => {
-            const inside = lib.tracks.filter((t) => isUnderPath(t.path, f.path));
+          {collections.map(({ folder: f, files: inside }) => {
             const gone = missing.has(f.path);
             return (
               <CoverStack

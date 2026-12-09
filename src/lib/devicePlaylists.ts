@@ -1,9 +1,10 @@
 /**
- * Songs from this computer never sync: they can't play anywhere else. A
- * playlist keeps them on this device and syncs the rest of its songs
- * (electron/sync.ts leaves them out of the account copy and puts them back
- * after a restore); a playlist made only of them stays on this device
- * altogether. Every way of putting songs into a playlist goes through here.
+ * Songs from this computer never sync: they can't play anywhere else. Liked
+ * Songs and playlists keep them on this device and sync the rest of their
+ * songs (electron/sync.ts leaves them out of the account copy and puts them
+ * back after a restore); a playlist made only of them stays on this device
+ * altogether. Every way of liking songs or putting them into a playlist goes
+ * through here.
  */
 import { useLibrary, type Playlist } from "../stores/library";
 import { useUI } from "../stores/ui";
@@ -16,26 +17,50 @@ export const isLocalSong = (t: Track): boolean => t.id.startsWith("local:");
 /** Every song is from this computer: the playlist stays on this device altogether. */
 export const staysOnDevice = (p: Playlist): boolean => p.tracks.length > 0 && p.tracks.every(isLocalSong);
 
-/** The first time in a session it's a popup; after that a toast, so adding ten songs isn't ten popups. */
-let explained = false;
-function tell(body: string): void {
-  if (explained) {
+/** Liked Songs among the places songs go (a playlist goes by its id). */
+const LIKED = "__liked__";
+
+/**
+ * Places already told this session. The first song from this computer to land in a place
+ * (Liked Songs, each playlist) brings a popup; after that a toast, so adding ten songs isn't
+ * ten popups.
+ */
+const explained = new Set<string>();
+function tell(places: string[], body: string): void {
+  const fresh = places.some((p) => !explained.has(p));
+  for (const p of places) explained.add(p);
+  if (!fresh) {
     useUI.getState().toast(body, "info", 6000);
     return;
   }
-  explained = true;
   useUI.getState().openDialog({ title: "Kept on this device", body, notice: true, confirmLabel: "OK", onConfirm: () => undefined });
 }
 
+const theyStay = (local: Track[]): string =>
+  local.length === 1 ? `"${shortTitle(local[0].title)}" stays` : `These ${local.length} songs stay`;
+
 /** What happens to the songs from this computer just put into these playlists. */
 function explain(playlists: Playlist[], local: Track[]): void {
+  const places = playlists.map((p) => p.id);
   if (playlists.length === 1 && staysOnDevice(playlists[0])) {
-    tell(`"${playlists[0].name}" stays on this device: all its songs are from this computer, so it doesn't sync.`);
+    tell(places, `"${playlists[0].name}" stays on this device: all its songs are from this computer, so it doesn't sync.`);
     return;
   }
-  const songs = local.length === 1 ? `"${shortTitle(local[0].title)}" stays` : `These ${local.length} songs stay`;
   const where = playlists.length === 1 ? `"${playlists[0].name}" syncs` : "the playlists sync";
-  tell(`${songs} on this device. Songs from this computer don't sync, so ${where} to your account without ${local.length === 1 ? "it" : "them"}.`);
+  tell(places, `${theyStay(local)} on this device. Songs from this computer don't sync, so ${where} to your account without ${local.length === 1 ? "it" : "them"}.`);
+}
+
+/**
+ * Like a song, or unlike it: the heart, a menu, a drop on Liked Songs. Signed in, a song from
+ * this computer that was just liked comes with a word that it stays on this device while Liked
+ * Songs syncs. True when that word went out, so the caller adds no toast of its own.
+ */
+export function toggleLikeSong(track: Track): boolean {
+  const liking = !useLibrary.getState().isLiked(track.id);
+  useLibrary.getState().toggleLike(track);
+  if (!liking || !isLocalSong(track) || useSession.getState().mode !== "account") return false;
+  tell([LIKED], `${theyStay([track])} on this device. Songs from this computer don't sync, so Liked Songs syncs to your account without it.`);
+  return true;
 }
 
 /**

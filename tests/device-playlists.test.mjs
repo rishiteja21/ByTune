@@ -78,6 +78,61 @@ test("a playlist of nothing but songs from this computer stays here, and stops w
   assert.equal(m.staysOnDevice(now()), false, "an empty playlist is an ordinary one");
 });
 
+test("signed in: liking a song from this computer says Liked Songs syncs without it", async () => {
+  const m = await load();
+  m.useSession.setState({ mode: "account" });
+  assert.equal(m.toggleLikeSong(song("local:abc")), true);
+  assert.deepEqual(m.useLibrary.getState().liked.map((t) => t.id), ["local:abc"]);
+  const dialog = m.useUI.getState().dialog;
+  assert.equal(dialog.title, "Kept on this device");
+  assert.match(dialog.body, /"Song local:abc" stays on this device\. Songs from this computer don't sync, so Liked Songs syncs to your account without it\./);
+  m.useUI.getState().closeDialog();
+
+  // Unliking it, or liking a streamed song: nothing to say.
+  assert.equal(m.toggleLikeSong(song("local:abc")), false);
+  assert.deepEqual(m.useLibrary.getState().liked, []);
+  assert.equal(m.toggleLikeSong(song("yt1")), false);
+  assert.equal(m.useUI.getState().dialog, null);
+
+  // The next one this session: a toast.
+  assert.equal(m.toggleLikeSong(song("local:def")), true);
+  assert.equal(m.useUI.getState().dialog, null);
+  assert.match(m.useUI.getState().toasts.at(-1).message, /"Song local:def" stays on this device/);
+});
+
+test("signed out: liking a song from this computer says nothing", async () => {
+  const m = await load();
+  assert.equal(m.toggleLikeSong(song("local:abc")), false);
+  assert.deepEqual(m.useLibrary.getState().liked.map((t) => t.id), ["local:abc"]);
+  assert.equal(m.useUI.getState().dialog, null);
+});
+
+test("each place gets its own popup once a session: Liked Songs and every playlist, a folder's too", async () => {
+  const m = await load();
+  m.useSession.setState({ mode: "account" });
+  const lib = () => m.useLibrary.getState();
+  const folder = lib().createFolder("Mixes");
+  const a = lib().createPlaylist("A");
+  const b = lib().createPlaylist("B");
+  lib().setPlaylistFolder(b.id, folder.id);
+  const popup = () => {
+    const dialog = m.useUI.getState().dialog;
+    m.useUI.getState().closeDialog();
+    return dialog?.title ?? null;
+  };
+  m.addSongsToPlaylists([a.id], [song("local:1")]);
+  assert.equal(popup(), "Kept on this device");
+  m.addSongsToPlaylists([b.id], [song("local:2")]);
+  assert.equal(popup(), "Kept on this device", "the playlist in the folder is a place of its own");
+  m.toggleLikeSong(song("local:3"));
+  assert.equal(popup(), "Kept on this device", "so is Liked Songs");
+  m.addSongsToPlaylists([a.id], [song("local:4")]);
+  m.addSongsToPlaylists([b.id], [song("local:5")]);
+  m.toggleLikeSong(song("local:6"));
+  assert.equal(popup(), null, "after that each one says it in a toast");
+  assert.equal(m.useUI.getState().toasts.filter((t) => /stays on this device/.test(t.message)).length, 3);
+});
+
 test("streamed songs say nothing extra, and imports work like any playlist", async () => {
   const m = await load();
   m.useSession.setState({ mode: "account" });

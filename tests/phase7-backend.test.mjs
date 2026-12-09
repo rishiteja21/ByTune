@@ -98,7 +98,10 @@ function fixture() {
             forgetSpotify: async () => { spotifyCalls.push("forget"); },
             moveGuestSpotify: async (owner) => { spotifyCalls.push(`moveGuest:${owner}`); },
           };
-          if (name === "./rooms") return { onRoomChange() {}, leaveRoom: async () => { roomCalls.push("leave"); return {}; }, roomView: () => ({ state: null }) };
+          if (name === "./apple-music") return { forgetAppleMusic: async () => {}, moveAppleMusic: async () => {} };
+          if (name === "./rooms") return { onRoomChange() {}, forgetAccount() {}, leaveRoom: async () => { roomCalls.push("leave"); return {}; }, roomView: () => ({ state: null }) };
+          if (name === "./google-auth") return { signOut: async () => {}, needsSignIn: () => false, identity: () => null, cancelSignIn() {} };
+          if (name === "./rooms-auth") return { signOut: async () => {}, currentRoomsAccount: async () => null };
           return {};
         }
         if (name.startsWith(".")) return load(path.resolve(path.dirname(file), `${name}.ts`));
@@ -212,9 +215,53 @@ test("local songs never upload their absolute file path", async () => {
     assert.ok(uploaded, "the library was uploaded");
     assert.ok(!JSON.stringify(uploaded.payload).includes("localPath"), "no localPath anywhere in the upload");
     assert.ok(!JSON.stringify(uploaded.payload).includes("song.mp3"));
-    assert.ok(uploaded.payload.state.liked.some((t) => t.id === "local:abc"), "the song itself still syncs");
+    assert.ok(uploaded.payload.state.history.some((t) => t.id === "local:abc"), "the song itself still syncs in history");
+    assert.ok(!uploaded.payload.state.liked.some((t) => t.id === "local:abc"), "liked, it stays on this computer");
     assert.equal(h.disk.readData("library").state.liked.find((t) => t.id === "local:abc").localPath, local.localPath,
       "the copy on this device is untouched");
+  } finally { await h.close(); }
+});
+
+test("liked songs from this computer never upload; Liked Songs syncs without them and gets them back on a restore", async () => {
+  const h = fixture();
+  try {
+    await h.invoke("auth:continueGuest");
+    const doc = await h.invoke("data:scope");
+    const lib = library("guest");
+    lib.state.liked = [track("yt1"), track("local:a"), track("yt2")];
+    await h.invoke("data:write", "library", lib, doc);
+    h.rows([]);
+    await h.invoke("auth:signUp", "alice", "valid-password-123", "Alice");
+    const uploaded = h.uploads.find((v) => v.store_name === "library").payload.state.liked;
+    assert.deepEqual(uploaded.map((t) => t.id), ["yt1", "yt2"], "the song from this computer stays here");
+
+    // The account's copy replaces the library (a restore): another device liked yt9, and an older
+    // ByTune on another computer uploaded one of that computer's songs.
+    const remote = library("remote");
+    remote.state.liked = [track("yt9"), track("yt1"), track("local:elsewhere"), track("yt2")];
+    h.rows([row("library", remote)]);
+    await h.sync.restoreNow();
+    assert.deepEqual(plain(h.disk.readData("library").state.liked.map((t) => t.id)), ["yt9", "yt1", "local:a", "yt2"],
+      "this computer's song is back where it was, and the other computer's stays out");
+  } finally { await h.close(); }
+});
+
+test("a merge keeps this computer's liked songs and never brings in another computer's", async () => {
+  const h = fixture();
+  try {
+    await h.invoke("auth:continueGuest");
+    const doc = await h.invoke("data:scope");
+    const lib = library("guest");
+    lib.state.liked = [track("yt1"), track("local:a")];
+    await h.invoke("data:write", "library", lib, doc);
+    // The account already holds a library, so both sides changed: they merge.
+    const remote = library("remote");
+    remote.state.liked = [track("yt9"), track("local:elsewhere")];
+    h.rows([row("library", remote)]);
+    await h.invoke("auth:signUp", "alice", "valid-password-123", "Alice");
+    assert.deepEqual(new Set(plain(h.disk.readData("library").state.liked.map((t) => t.id))), new Set(["yt1", "local:a", "yt9"]));
+    const uploaded = h.uploads.filter((v) => v.store_name === "library").at(-1).payload.state.liked;
+    assert.deepEqual(new Set(uploaded.map((t) => t.id)), new Set(["yt1", "yt9"]));
   } finally { await h.close(); }
 });
 

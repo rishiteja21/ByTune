@@ -16,6 +16,7 @@ import { creditNames } from "../lib/replayFormat";
 import { searchPageOnce } from "../lib/searchOnce";
 import { resolveArtistMeta } from "../stores/artistMeta";
 import { useLibrary } from "../stores/library";
+import { toggleLikeSong } from "../lib/devicePlaylists";
 import { shownTrack, usePlayer } from "../stores/player";
 import { useUI } from "../stores/ui";
 import type { SearchPageResult, Track } from "../types";
@@ -94,7 +95,7 @@ function execute(command: PipCommand): void {
     case "like": {
       // The song the PiP shows — mid-crossfade that's the one fading in.
       const t = shownTrack(p);
-      if (t) useLibrary.getState().toggleLike(t);
+      if (t) toggleLikeSong(t);
       break;
     }
     case "open": {

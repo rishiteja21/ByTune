@@ -31,7 +31,7 @@ import { collectionFacts } from "../lib/collection";
 import { fmtTime, shortTitle } from "../lib/format";
 import { FitText } from "../components/FitText";
 import { useLibrary, type Playlist } from "../stores/library";
-import { isLocalSong, staysOnDevice } from "../lib/devicePlaylists";
+import { isLocalSong, staysOnDevice, toggleLikeSong } from "../lib/devicePlaylists";
 import { usePlayer } from "../stores/player";
 import { useUI } from "../stores/ui";
 import type { Track } from "../types";
@@ -473,7 +473,6 @@ function PlaylistTrackRow({
   const currentId = usePlayer((s) => s.queue[s.index]?.id ?? null);
   const playing = usePlayer((s) => s.playing);
   const liked = useLibrary((s) => s.liked.some((t) => t.id === track.id));
-  const toggleLike = useLibrary((s) => s.toggleLike);
   const drag = useDrag({ track, fromPlaylist: playlist.id });
   const isCurrent = currentId === track.id;
 
@@ -544,7 +543,7 @@ function PlaylistTrackRow({
         <button
           onClick={(e) => {
             e.stopPropagation();
-            toggleLike(track);
+            toggleLikeSong(track);
           }}
           title={liked ? "Remove from Liked" : "Add to Liked"}
           aria-label={liked ? "Remove from Liked" : "Add to Liked"}

@@ -17,7 +17,7 @@ import type { LocalFolderEntry } from "../../electron/local-library";
 import type { Track } from "../types";
 import { getDownload, startDownload } from "./downloads";
 import { draggingFromPlaylist, useTrackDrop } from "./dnd";
-import { addSongsToPlaylists } from "./devicePlaylists";
+import { addSongsToPlaylists, toggleLikeSong } from "./devicePlaylists";
 import { shortTitle } from "./format";
 
 /** A song dropped on one of your playlists (the open one, or a card of it): added, or already there. */
@@ -28,13 +28,11 @@ export function addSongToPlaylist(playlistId: string, track: Track): void {
 }
 
 function likeTrack(track: Track): void {
-  const lib = useLibrary.getState();
-  if (lib.liked.some((t) => t.id === track.id)) {
+  if (useLibrary.getState().isLiked(track.id)) {
     useUI.getState().toast("Already in Liked Songs", "info");
     return;
   }
-  lib.toggleLike(track);
-  useUI.getState().toast("Added to Liked Songs", "success");
+  if (!toggleLikeSong(track)) useUI.getState().toast("Added to Liked Songs", "success");
 }
 
 /** A streamed song dropped on the folder page downloads straight into it. */
