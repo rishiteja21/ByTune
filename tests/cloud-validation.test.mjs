@@ -74,6 +74,7 @@ for (const method of ["syncNow", "restoreNow"]) {
         playlists: [
           { id: "ok", name: "P", createdAt: 1, tracks: [{ id: "t", title: "S", artist: "A", thumb: "", duration: 1 }] },
           { id: "apple", name: "A", createdAt: 1, tracks: [], from: { app: "apple", link: "https://music.apple.com/us/playlist/x/pl.u-abcdefgh" } },
+          { id: "youtube", name: "Y", createdAt: 1, tracks: [], from: { app: "youtube", link: "https://music.youtube.com/playlist?list=PLFgquLnL59alCl_2TQvOiD5Vgm1hCaGSI" } },
           { id: "planted", name: "B", createdAt: 1, tracks: [], from: { app: "spotify", link: "javascript:alert(1)" } },
           { id: "odd", name: "C", createdAt: 1, tracks: [], from: { app: "tidal" } },
         ],
@@ -89,11 +90,12 @@ for (const method of ["syncNow", "restoreNow"]) {
     assert.ok(write, "the row must still be restored");
     assert.deepEqual(plain(write[1].state.liked.map(t => t.id)), ["good"]);
     assert.deepEqual(plain(write[1].state.history.map(t => t.id)), ["dup"]);
-    assert.equal(plain(write[1].state.playlists).length, 4);
+    assert.equal(plain(write[1].state.playlists).length, 5);
     assert.equal(plain(write[1].state.playlists[0].tracks).length, 1);
     // My Space's "brought in from": a known app with an https link stays; anything else is dropped, never the playlist.
     const from = Object.fromEntries(plain(write[1].state.playlists).map((p) => [p.id, p.from]));
     assert.deepEqual(from.apple, { app: "apple", link: "https://music.apple.com/us/playlist/x/pl.u-abcdefgh" });
+    assert.deepEqual(from.youtube, { app: "youtube", link: "https://music.youtube.com/playlist?list=PLFgquLnL59alCl_2TQvOiD5Vgm1hCaGSI" });
     assert.equal(from.planted, undefined);
     assert.equal(from.odd, undefined);
     // restoreNow re-attaches the (empty) local device registry; syncNow leaves

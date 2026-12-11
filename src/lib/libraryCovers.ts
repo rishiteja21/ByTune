@@ -48,8 +48,8 @@ const svg = (body: string): string => `data:image/svg+xml,${encodeURIComponent(`
 
 /**
  * My Space (the user's pick, 2026-12-05, "Orbit"): a lit planet in an indigo night, ringed by an orbit
- * that carries a Spotify-green and an Apple Music-pink moon, the apps that circle your space. The ring
- * passes behind the planet and in front of it, and the planet's far side falls into shade.
+ * that carries Spotify-green, Apple Music-pink and YouTube Music-red moons, the apps that circle
+ * your space. The ring passes behind the planet and in front of it, and the planet's far side falls into shade.
  */
 export const SPACE_COVER = svg(
   `<defs>` +
@@ -67,7 +67,7 @@ export const SPACE_COVER = svg(
   `<circle cx="120" cy="125" r="41" fill="url(#p)"/><circle cx="120" cy="125" r="41" fill="url(#t)"/>` +
   `<g transform="rotate(-24 120 125)">` +
     `<path d="M208 125A88 31 0 0 1 32 125" fill="none" stroke="#fff" stroke-width="7.5" stroke-linecap="round"/>` +
-    `<circle cx="202.7" cy="135.6" r="14" fill="#1ED760"/><circle cx="37.3" cy="114.4" r="12" fill="#FA2D48"/>` +
+    `<circle cx="202.7" cy="135.6" r="14" fill="#1ED760"/><circle cx="37.3" cy="114.4" r="12" fill="#FA2D48"/><circle cx="120" cy="156" r="11" fill="#FF0000"/>` +
   `</g>`
 );
 
@@ -90,4 +90,11 @@ export const APPLE_SLEEVE = appSleeve(
     `<g transform="translate(66 66) scale(4.5)"><rect width="24" height="24" rx="5.4" fill="url(#a)"/><g fill="#fff">` +
     `<rect x="9" y="7.2" width="1.5" height="8.8" rx="0.4"/><rect x="15.6" y="5.4" width="1.5" height="9" rx="0.4"/><path d="M9 6.4 17.1 4.6v2.3L9 8.7Z"/>` +
     `<ellipse cx="7.7" cy="16" rx="2.5" ry="1.95" transform="rotate(-20 7.7 16)"/><ellipse cx="14.3" cy="14.4" rx="2.5" ry="1.95" transform="rotate(-20 14.3 14.4)"/></g></g>`
+);
+
+export const YOUTUBE_SLEEVE = appSleeve(
+  "#FF0000",
+  `<g transform="translate(66 66) scale(4.5)"><circle cx="12" cy="12" r="11" fill="#FF0000"/>` +
+    `<circle cx="12" cy="12" r="6.7" fill="none" stroke="#fff" stroke-width="1.25"/>` +
+    `<path fill="#fff" d="M10.1 8.85 15.65 12 10.1 15.15Z"/></g>`
 );

@@ -1398,7 +1398,7 @@ function LibraryPane() {
   return (
     <>
       <Group title="Sidebar">
-        <Row icon={Orbit} title="My Space" note="Playlists from Spotify and Apple Music, and your Spotify account" toggle={shortcut("spotify")} />
+        <Row icon={Orbit} title="My Space" note="Playlists from Spotify, Apple Music and YouTube Music, and your Spotify account" toggle={shortcut("spotify")} />
         <Row icon={BarChart3} title="Replay" note="Your listening stats; also under Your data" toggle={shortcut("replay")} />
         <Row icon={Download} title="Downloads" note="Songs saved for listening offline" toggle={shortcut("downloads")} />
         <Row icon={HardDrive} title="Local Music" note="Music from folders on this computer" toggle={shortcut("local")} />

@@ -1287,13 +1287,12 @@ function radioRow(row: any): RadioTrack | null {
   };
 }
 
-/**
- * One page of a song's radio (`next` on playlist RDAMVM<id>, or a
- * continuation of it). Wrapper rows pair a song with its music video — the
- * song side is kept, so a recording never arrives twice. The seed row itself,
- * unplayable rows and the automix preview are left out.
- */
-export function parseRadioPage(response: any, seedId: string): RadioPage {
+function radioItems(response: any, includeSelected: boolean, seedId = ""): {
+  tracks: RadioTrack[];
+  next: string | null;
+  seed: RadioPage["seed"];
+  title: string;
+} {
   const panel =
     o(o(response, "continuationContents"), "playlistPanelContinuation") ??
     collectRenderers(response, "playlistPanelRenderer")[0] ??
@@ -1315,7 +1314,7 @@ export function parseRadioPage(response: any, seedId: string): RadioPage {
     if (!row || o(row, "unplayableText")) continue;
     const track = radioRow(row);
     if (!track) continue;
-    if (row.selected === true || track.id === seedId) {
+    if (!includeSelected && (row.selected === true || track.id === seedId)) {
       seed ??= { artist: track.artist, artistId: track.artistId };
       continue;
     }
@@ -1325,7 +1324,33 @@ export function parseRadioPage(response: any, seedId: string): RadioPage {
   const next =
     s(o(continuation, "nextRadioContinuationData"), "continuation") ??
     s(o(continuation, "nextContinuationData"), "continuation");
+  const title = text(o(panel, "title")).trim() || s(panel, "title")?.trim() || "";
+  return { tracks, next, seed, title };
+}
+
+/**
+ * One page of a song's radio (`next` on playlist RDAMVM<id>, or a
+ * continuation of it). Wrapper rows pair a song with its music video — the
+ * song side is kept, so a recording never arrives twice. The seed row itself,
+ * unplayable rows and the automix preview are left out.
+ */
+export function parseRadioPage(response: any, seedId: string): RadioPage {
+  const { tracks, next, seed } = radioItems(response, false, seedId);
   return { tracks, next, seed };
+}
+
+/** A dynamic YouTube Mix (`next` on RD… playlists) parsed as a RemotePlaylistPage. */
+export function parseMixPlaylistPage(response: any): RemotePlaylistPage {
+  const { tracks, title } = radioItems(response, true);
+  const name = title || "YouTube Mix";
+  const count = tracks.length ? `${tracks.length} ${tracks.length === 1 ? "track" : "tracks"}` : "";
+  return {
+    title: name,
+    credit: "YouTube Music",
+    meta: ["MIX", count].filter(Boolean).join(" • ").toUpperCase(),
+    thumb: tracks[0]?.thumb ?? "",
+    tracks,
+  };
 }
 
 /* ---------------- cards from browse rows ---------------- */

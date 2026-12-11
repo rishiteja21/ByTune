@@ -93,6 +93,7 @@ export function rowIsOpen(row: { id: string; kind: string; artistId?: string }, 
     case "space":
     case "spotify":
     case "apple":
+    case "youtube":
       return row.kind === "space";
     case "playlist":
     case "folder":

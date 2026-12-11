@@ -49,6 +49,7 @@ import { RemotePlaylistView } from "./views/RemotePlaylistView";
 import { MatchedPlaylistView } from "./views/MatchedPlaylistView";
 import { SpotifyView } from "./views/SpotifyView";
 import { AppleMusicView } from "./views/AppleMusicView";
+import { YouTubeMusicView } from "./views/YouTubeMusicView";
 import { MySpaceView } from "./views/MySpaceView";
 import { LibraryView } from "./views/LibraryView";import { LocalMusicView } from "./views/LocalMusicView";
 import { PlaylistView } from "./views/PlaylistView";
@@ -296,6 +297,8 @@ function CurrentView(): ReactNode {
       return view.param ? <MatchedPlaylistView key={view.param} spotifyId={view.param} /> : <SpotifyView />;
     case "apple":
       return view.param ? <MatchedPlaylistView key={view.param} spotifyId={null} appleId={view.param} /> : <AppleMusicView />;
+    case "youtube":
+      return <YouTubeMusicView />;
     case "album":
       return <AlbumView albumId={view.param ?? ""} />;
     case "artist":

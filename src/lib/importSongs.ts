@@ -1,12 +1,14 @@
 /**
- * Importing a playlist from outside ByTune: a Spotify or Apple Music link, a CSV export (Exportify, TuneMyMusic
- * and the like), or songs pasted one per line ("Artist - Title"). The songs open on the import
- * page, which matches each to YouTube Music (useSongMatches) before anything is saved.
+ * Importing a playlist from outside ByTune: a Spotify, Apple Music or YouTube Music link, a CSV export
+ * (Exportify, TuneMyMusic and the like), or songs pasted one per line ("Artist - Title"). External
+ * playlists match each song to YouTube Music (useSongMatches) before saving; YouTube Music links
+ * already carry playable tracks and open directly (preserving mixes, uploads and AI-made tracks).
  */
 import { requireBridge } from "./bridge";
+import { youtubePlaylistLink } from "./playlistShare";
 import { ipcMessage } from "./spotify";
 import { useUI } from "../stores/ui";
-import type { ImportedPlaylist, ImportSong } from "../types";
+import type { ImportedPlaylist, ImportSong, RemotePlaylistPage } from "../types";
 
 const MAX_SONGS = 5000;
 
@@ -105,6 +107,25 @@ export const isSpotifyLink = (text: string): boolean => SPOTIFY_LINK.test(text.t
 const APPLE_MUSIC_LINK = /^https?:\/\/(?:embed\.)?music\.apple\.com\/\S+$/i;
 export const isAppleMusicLink = (text: string): boolean => APPLE_MUSIC_LINK.test(text.trim());
 
+const YT_HOSTS = new Set(["music.youtube.com", "www.youtube.com", "youtube.com", "m.youtube.com", "youtu.be"]);
+const YT_LIST_ID = /^[A-Za-z0-9_-]{10,120}$/;
+
+/** Extracts a public/unlisted YouTube or YouTube Music playlist id from a URL, or null. */
+export function youtubePlaylistId(text: string): string | null {
+  try {
+    const u = new URL(text.trim());
+    if ((u.protocol !== "https:" && u.protocol !== "http:") || !YT_HOSTS.has(u.hostname.toLowerCase())) return null;
+    const list = u.searchParams.get("list")?.trim() ?? "";
+    if (YT_LIST_ID.test(list)) return list.replace(/^VL/, "");
+    const browse = /^\/browse\/VL([A-Za-z0-9_-]{10,120})\/?$/.exec(u.pathname);
+    return browse ? browse[1] : null;
+  } catch {
+    return null;
+  }
+}
+
+export const isYouTubePlaylistLink = (text: string): boolean => youtubePlaylistId(text) !== null;
+
 /** Where an import's songs came from: a Spotify or Apple Music playlist, or a list (pasted, or a file). */
 export type ImportSource = "spotify" | "apple" | "list";
 /** An import on its way into the library; `link` is the playlist link it was read from, if any. */
@@ -114,6 +135,18 @@ const imports = new Map<string, PendingImport>();
 let lastImport = 0;
 export const pendingImport = (id: string): PendingImport | null => imports.get(id) ?? null;
 
+export interface PendingYoutubeImport {
+  page: RemotePlaylistPage;
+  link: string;
+  askNonce: number;
+}
+const youtubePreviews = new Map<string, PendingYoutubeImport>();
+let lastYoutubeAsk = 0;
+export function peekYoutubePreview(id: string): PendingYoutubeImport | null {
+  const key = id.replace(/^VL/, "");
+  return youtubePreviews.get(key) ?? youtubePreviews.get(id) ?? null;
+}
+
 function open(playlist: ImportedPlaylist, source: ImportSource, link?: string): void {
   const id = String(++lastImport);
   imports.set(id, { ...playlist, source, ...(link ? { link } : {}) });
@@ -122,11 +155,32 @@ function open(playlist: ImportedPlaylist, source: ImportSource, link?: string): 
   useUI.getState().navigate({ name: "import", param: id });
 }
 
-/** What the import dialog was given: a Spotify or Apple Music link, or a list of songs. */
+function openYoutubePlaylist(id: string, page: RemotePlaylistPage, link: string): void {
+  youtubePreviews.set(id, { page, link, askNonce: ++lastYoutubeAsk });
+  for (const old of [...youtubePreviews.keys()].slice(0, -10)) youtubePreviews.delete(old);
+  useUI.getState().navigate({ name: "ytplaylist", param: id });
+}
+
+/** What the import dialog was given: a Spotify, Apple Music or YouTube Music link, or a list of songs. */
 export async function importFromText(text: string, name = "Imported playlist"): Promise<void> {
   const ui = useUI.getState();
   const input = text.trim();
   if (!input) return;
+  const ytId = youtubePlaylistId(input);
+  if (ytId) {
+    ui.toast("Reading the YouTube Music playlist…");
+    try {
+      const page = (await requireBridge().getPlaylistPage(ytId)) as RemotePlaylistPage;
+      if (!page?.tracks?.length) {
+        ui.toast("That playlist is empty or private. Make sure it's public or unlisted.", "error");
+        return;
+      }
+      openYoutubePlaylist(ytId, page, youtubePlaylistLink(ytId));
+    } catch (err) {
+      ui.toast(ipcMessage(err, "Couldn't read that playlist. Make sure it's public or unlisted."), "error");
+    }
+    return;
+  }
   const link = isSpotifyLink(input) ? "spotify" : isAppleMusicLink(input) ? "apple" : null;
   if (link) {
     ui.toast(`Reading the ${link === "spotify" ? "Spotify" : "Apple Music"} playlist…`);
@@ -140,37 +194,49 @@ export async function importFromText(text: string, name = "Imported playlist"): 
   }
   const songs = parseSongList(input);
   if (!songs.length) {
-    ui.toast("No songs found. Paste a Spotify or Apple Music playlist link, or one song per line (Artist - Title).", "error");
+    ui.toast("No songs found. Paste a Spotify, Apple Music or YouTube Music playlist link, or one song per line (Artist - Title).", "error");
     return;
   }
   open({ name, songs, total: songs.length }, "list");
 }
 
-export const APP_NAME = { spotify: "Spotify", apple: "Apple Music" } as const;
-/** "a Spotify …", "an Apple Music …" */
-export const aApp = (app: "spotify" | "apple"): string => `${app === "apple" ? "an" : "a"} ${APP_NAME[app]}`;
+export const APP_NAME = { spotify: "Spotify", apple: "Apple Music", youtube: "YouTube Music" } as const;
+/** "a Spotify …", "an Apple Music …", "a YouTube Music …" */
+export const aApp = (app: "spotify" | "apple" | "youtube"): string => `${app === "apple" ? "an" : "a"} ${APP_NAME[app]}`;
 
 /**
  * My Space's Add playlist: a playlist link, read like any link and kept under its app once added. On an
- * app's own page it takes that app's links; on My Space itself, either app's.
+ * app's own page it takes that app's links; on My Space itself, any supported app's.
  */
-export function askForPlaylistLink(app?: "spotify" | "apple"): void {
+export function askForPlaylistLink(app?: "spotify" | "apple" | "youtube"): void {
   const ui = useUI.getState();
-  const what = app ? aApp(app) : "a Spotify or Apple Music";
+  const what = app ? aApp(app) : "a Spotify, Apple Music or YouTube Music";
   ui.openDialog({
     title: app ? `Add ${aApp(app)} playlist` : "Add a playlist",
-    body: `Paste ${what} playlist link. ByTune finds its songs on YouTube Music, then asks to add it to your library.`,
+    body:
+      app === "youtube"
+        ? "Paste a public or unlisted YouTube Music playlist link. Its songs, mixes and uploads stay as-is, then ByTune asks to add it to your library."
+        : `Paste ${what} playlist link. ByTune opens its songs in YouTube Music, then asks to add it to your library.`,
     initialValue: "",
     placeholder:
       app === "spotify"
         ? "https://open.spotify.com/playlist/…"
         : app === "apple"
           ? "https://music.apple.com/…/playlist/…"
-          : "https://open.spotify.com/playlist/… or https://music.apple.com/…/playlist/…",
+          : app === "youtube"
+            ? "https://music.youtube.com/playlist?list=…"
+            : "https://open.spotify.com/playlist/… or https://music.youtube.com/playlist?list=…",
     confirmLabel: "Add",
     onConfirm: (value) => {
       const text = value.trim();
-      const ok = app === "spotify" ? isSpotifyLink(text) : app === "apple" ? isAppleMusicLink(text) : isSpotifyLink(text) || isAppleMusicLink(text);
+      const ok =
+        app === "spotify"
+          ? isSpotifyLink(text)
+          : app === "apple"
+            ? isAppleMusicLink(text)
+            : app === "youtube"
+              ? isYouTubePlaylistLink(text)
+              : isSpotifyLink(text) || isAppleMusicLink(text) || isYouTubePlaylistLink(text);
       if (!ok) {
         if (text) ui.toast(`That isn't ${what} playlist link.`, "error");
         return;

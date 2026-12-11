@@ -1,7 +1,7 @@
 /**
  * My Space, opened from the left panel like a folder: the music apps a listener brings into ByTune,
- * Spotify and Apple Music, each a stack led by the app's own mark, saying whether its account is
- * connected and how many of its playlists are in the library. An app opens its page (SpaceAppView).
+ * Spotify, Apple Music and YouTube Music, each a stack led by the app's own mark, saying whether its
+ * account is connected and how many of its playlists are in the library. An app opens its page (SpaceAppView).
  */
 import { useEffect } from "react";
 import { Link2 } from "lucide-react";
@@ -10,7 +10,7 @@ import { CoverStack } from "../components/CoverStack";
 import { coversOf } from "../components/PlaylistStack";
 import { plural } from "../lib/format";
 import { askForPlaylistLink } from "../lib/importSongs";
-import { APPLE_SLEEVE, SPACE_COVER, SPOTIFY_SLEEVE } from "../lib/libraryCovers";
+import { APPLE_SLEEVE, SPACE_COVER, SPOTIFY_SLEEVE, YOUTUBE_SLEEVE } from "../lib/libraryCovers";
 import { useAppleMusic } from "../lib/appleMusic";
 import { APPLE_MUSIC_CONNECT } from "../lib/config";
 import { useSpotify } from "../lib/spotify";
@@ -31,8 +31,9 @@ export function MySpaceView() {
 
   const brought = playlists.filter((p) => p.from);
   const apps = [
-    { key: "spotify", name: "Spotify", sleeve: SPOTIFY_SLEEVE, status: spotify, account: spotifyLists },
-    { key: "apple", name: "Apple Music", sleeve: APPLE_SLEEVE, status: apple, account: appleLists },
+    { key: "spotify", name: "Spotify", sleeve: SPOTIFY_SLEEVE, status: spotify, account: spotifyLists, canConnect: true },
+    { key: "apple", name: "Apple Music", sleeve: APPLE_SLEEVE, status: apple, account: appleLists, canConnect: APPLE_MUSIC_CONNECT },
+    { key: "youtube", name: "YouTube Music", sleeve: YOUTUBE_SLEEVE, status: { connected: false }, account: [], canConnect: false },
   ] as const;
 
   return (
@@ -45,10 +46,10 @@ export function MySpaceView() {
         covers={[...brought.flatMap((p) => coversOf(p).slice(0, 4)), ...spotifyLists.map((p) => p.thumb), ...appleLists.map((p) => p.thumb)]}
         facts={
           brought.length
-            ? `Spotify and Apple Music · ${plural(brought.length, "playlist", "playlists")} in your library`
+            ? `Spotify, Apple Music and YouTube Music · ${plural(brought.length, "playlist", "playlists")} in your library`
             : APPLE_MUSIC_CONNECT
-              ? "Connect Spotify or Apple Music, or add a playlist with its link."
-              : "Connect Spotify, or add a Spotify or Apple Music playlist with its link."
+              ? "Connect Spotify or Apple Music, or add a playlist from Spotify, Apple Music or YouTube Music with its link."
+              : "Connect Spotify, or add a Spotify, Apple Music or YouTube Music playlist with its link."
         }
       >
         <button type="button" className={HERO_PLAY} onClick={() => askForPlaylistLink()}>
@@ -65,7 +66,7 @@ export function MySpaceView() {
             const state = !a.status.connected ? "Not connected" : a.status.problem ? "Needs reconnecting" : "Connected";
             const count = added.length ? plural(added.length, "playlist", "playlists") : "";
             // Without Connect, an app's card only counts what came in by link.
-            const linksOnly = a.key === "apple" && !APPLE_MUSIC_CONNECT && !a.status.connected;
+            const linksOnly = !a.canConnect && !a.status.connected;
             return (
               <CoverStack
                 key={a.key}

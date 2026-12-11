@@ -5,16 +5,18 @@
  * the playlist's own numbered track rows.
  */
 import { useEffect, useState } from "react";
-import { MoreHorizontal, Play, Shuffle } from "lucide-react";
+import { ExternalLink, MoreHorizontal, Play, Plus, Shuffle } from "lucide-react";
 import { Artwork, EqBars, ErrorState, ExplicitBadge, HeroSkeleton, ListSkeleton } from "../components/primitives";
 import { HERO_PILL, HERO_ROUND, PlaylistHero } from "../components/PlaylistHero";
 import { trackMenuItems } from "../lib/trackActions";
 import { downloadAll } from "../lib/downloads";
+import { peekYoutubePreview } from "../lib/importSongs";
 import { copyLink, youtubePlaylistLink } from "../lib/playlistShare";
 import { useDrag } from "../lib/dnd";
-import { fmtTime, shortTitle } from "../lib/format";
+import { fmtTime, plural, shortTitle } from "../lib/format";
 import { FitText } from "../components/FitText";
 import { pageColors, useArtworkPalette } from "../lib/palette";
+import { useLibrary } from "../stores/library";
 import { usePlayer, useTrackPlayback } from "../stores/player";
 import { useUI } from "../stores/ui";
 import type { RemotePlaylistPage, Track } from "../types";
@@ -96,19 +98,32 @@ function PlaylistTrackRow({
   );
 }
 
+const askedToKeep = new Set<number>();
+
 export function RemotePlaylistView({ playlistId }: { playlistId: string }) {
   const [page, setPage] = useState<RemotePlaylistPage | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [nonce, setNonce] = useState(0);
+  const [pendingAsk, setPendingAsk] = useState<{ link: string; nonce: number } | null>(null);
   const playQueue = usePlayer((s) => s.playQueue);
   const toast = useUI((s) => s.toast);
 
   const pagePalette = useArtworkPalette(page?.thumb ?? null);
+  const canonicalLink = youtubePlaylistLink(playlistId);
 
   useEffect(() => {
     let cancelled = false;
-    setPage(null);
     setError(null);
+    if (nonce === 0) {
+      const preview = peekYoutubePreview(playlistId);
+      if (preview) {
+        setPage(preview.page);
+        setPendingAsk({ link: preview.link, nonce: preview.askNonce });
+        return;
+      }
+    }
+    setPage(null);
+    setPendingAsk(null);
     window.bytune
       ?.getPlaylistPage(playlistId)
       .then((res) => {
@@ -121,6 +136,30 @@ export function RemotePlaylistView({ playlistId }: { playlistId: string }) {
       cancelled = true;
     };
   }, [playlistId, nonce]);
+
+  const save = (savedName?: string, link = pendingAsk?.link ?? canonicalLink): void => {
+    if (!page?.tracks.length) return;
+    const p = useLibrary.getState().importPlaylist(savedName || page.title, page.tracks, undefined, undefined, {
+      app: "youtube",
+      link,
+    });
+    toast(`Saved “${p.name}” to your library`, "success");
+    useUI.getState().navigate({ name: "playlist", param: p.id });
+  };
+
+  useEffect(() => {
+    if (!pendingAsk || !page?.tracks.length || askedToKeep.has(pendingAsk.nonce)) return;
+    askedToKeep.add(pendingAsk.nonce);
+    const link = pendingAsk.link;
+    useUI.getState().openDialog({
+      title: "Add this playlist to your library?",
+      body: `${plural(page.tracks.length, "song", "songs")} ready from YouTube Music.`,
+      initialValue: page.title,
+      confirmLabel: "Add to library",
+      cancelLabel: "Not now",
+      onConfirm: (name) => save(name.trim() || page.title, link),
+    });
+  }, [pendingAsk, page]);
 
   if (error) {
     return (
@@ -162,6 +201,10 @@ export function RemotePlaylistView({ playlistId }: { playlistId: string }) {
           <Play className="w-[18px] h-[18px] fill-current" />
           Play
         </button>
+        <button onClick={() => save()} disabled={!tracks.length} className={HERO_PILL} title="Save this playlist to your library">
+          <Plus className="w-[18px] h-[18px]" />
+          Save to library
+        </button>
         <button
           onClick={(e) =>
             useUI.getState().openContextMenu(e.clientX, e.clientY, [
@@ -173,7 +216,13 @@ export function RemotePlaylistView({ playlistId }: { playlistId: string }) {
                 },
               },
               { label: "Download all", action: () => downloadAll(tracks, "this playlist") },
-              { label: "Copy link", action: () => copyLink(youtubePlaylistLink(playlistId)) },
+              { label: "Copy link", action: () => copyLink(canonicalLink) },
+              {
+                label: "Open in YouTube Music",
+                icon: ExternalLink,
+                separatorBefore: true,
+                action: () => void window.open(canonicalLink, "_blank", "noopener"),
+              },
             ])
           }
           title="More options"
