@@ -12,10 +12,10 @@ const object = (v: unknown): v is Record<string, any> => v !== null && typeof v 
 const text = (v: unknown): v is string => typeof v === "string" && v.length <= 16_384;
 const id = (v: unknown): v is string => text(v) && v.length > 0 && v.length <= 1024 && !forbidden.has(v);
 const timestamp = (v: unknown): boolean => typeof v === "number" && Number.isSafeInteger(v) && v >= 0;
-/** A playlist's `from`: { app: "spotify" | "apple", link?: an https address }, nothing else in it. */
+/** A playlist's `from`: { app: "spotify" | "apple" | "youtube", link?: an https address }, nothing else in it. */
 const fromOk = (v: unknown): boolean =>
   object(v) &&
-  (v.app === "spotify" || v.app === "apple") &&
+  (v.app === "spotify" || v.app === "apple" || v.app === "youtube") &&
   (v.link === undefined || (typeof v.link === "string" && v.link.length <= 500 && /^https:\/\/[^\s]+$/.test(v.link))) &&
   Object.keys(v).every((k) => k === "app" || k === "link");
 

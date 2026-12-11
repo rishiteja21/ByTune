@@ -32,8 +32,10 @@ const { outputFiles } = await build({
       `export { MatchedPlaylistView } from "./src/views/MatchedPlaylistView";`,
       `export { MySpaceView } from "./src/views/MySpaceView";`,
       `export { AppleMusicView } from "./src/views/AppleMusicView";`,
+      `export { YouTubeMusicView } from "./src/views/YouTubeMusicView";`,
+      `export { RemotePlaylistView } from "./src/views/RemotePlaylistView";`,
       `export { useSpotify } from "./src/lib/spotify";`,
-      `export { importFromText } from "./src/lib/importSongs";`,
+      `export { importFromText, youtubePlaylistId } from "./src/lib/importSongs";`,
       `export { useUI } from "./src/stores/ui";`,
       `export { usePlayer } from "./src/stores/player";`,
       `export { useLibrary } from "./src/stores/library";`,
@@ -47,7 +49,7 @@ const { outputFiles } = await build({
 });
 const module = { exports: {} };
 new Function("require", "module", "exports", outputFiles[0].text)(require, module, module.exports);
-const { SpotifyView, MatchedPlaylistView, MySpaceView, AppleMusicView, useSpotify, importFromText, useUI, usePlayer, useLibrary } = module.exports;
+const { SpotifyView, MatchedPlaylistView, MySpaceView, AppleMusicView, YouTubeMusicView, RemotePlaylistView, useSpotify, importFromText, youtubePlaylistId, useUI, usePlayer, useLibrary } = module.exports;
 
 globalThis.ResizeObserver = class {
   observe() {}
@@ -285,22 +287,87 @@ const BROUGHT_IN = [
   { id: "s1", name: "From Spotify", tracks: [], createdAt: 1, from: { app: "spotify", link: "https://open.spotify.com/playlist/37i9dQZF1DX0XUfTFmNBRM" } },
   { id: "a1", name: "From Apple", tracks: [], createdAt: 1, from: { app: "apple" } },
   { id: "a2", name: "Also Apple", tracks: [], createdAt: 1, from: { app: "apple", link: "https://music.apple.com/us/playlist/x/pl.u-abcdefgh" } },
+  { id: "y1", name: "From YouTube", tracks: [], createdAt: 1, from: { app: "youtube", link: "https://music.youtube.com/playlist?list=PLFgquLnL59alCl_2TQvOiD5Vgm1hCaGSI" } },
   { id: "own", name: "Mine", tracks: [], createdAt: 1 },
 ];
 
-test("My Space: Spotify and Apple Music as stacks led by their own marks, Spotify saying how it's connected, each what it brought in", async () => {
+test("My Space: Spotify, Apple Music and YouTube Music as stacks led by their own marks, each showing what it brought in", async () => {
   useLibrary.setState({ playlists: BROUGHT_IN });
   const h = await mount(React.createElement(MySpaceView), { bridge: { appleStatus: async () => ({ connected: false }) } });
   try {
     assert.equal(h.$("h1").textContent, "My Space");
-    assert.match(h.$(".collection-hero").textContent, /3 playlists in your library/);
+    assert.match(h.$(".collection-hero").textContent, /4 playlists in your library/);
     const stacks = h.$$(".stack-card");
-    assert.deepEqual(stacks.map((s) => s.querySelector(".stack-open").getAttribute("aria-label")), ["Open Spotify", "Open Apple Music"]);
-    assert.deepEqual(stacks.map((s) => s.querySelector("span.block").textContent), ["Connected · 1 playlist", "2 playlists"], "Apple Music has no Connect in this version");
+    assert.deepEqual(
+      stacks.map((s) => s.querySelector(".stack-open").getAttribute("aria-label")),
+      ["Open Spotify", "Open Apple Music", "Open YouTube Music"]
+    );
+    assert.deepEqual(
+      stacks.map((s) => s.querySelector("span.block").textContent),
+      ["Connected · 1 playlist", "2 playlists", "1 playlist"],
+      "Apple Music and YouTube Music open in Playlists by link mode"
+    );
     for (const s of stacks) assert.match(s.querySelector(".stack-sleeve").style.backgroundImage, /data:image\/svg\+xml/, "each app leads with its own mark");
     await h.press(stacks[1].querySelector(".stack-open"));
     assert.equal(useUI.getState().view.name, "apple");
+    await h.press(stacks[2].querySelector(".stack-open"));
+    assert.equal(useUI.getState().view.name, "youtube");
   } finally {
+    useLibrary.setState({ playlists: [] });
+    await h.close();
+  }
+});
+
+test("YouTube Music in My Space: Playlists by link, lists only YouTube playlists, and keeps tracks directly without re-matching", async () => {
+  useLibrary.setState({ playlists: BROUGHT_IN });
+  const h = await mount(React.createElement(YouTubeMusicView));
+  try {
+    const hero = h.$(".collection-hero");
+    assert.equal(hero.querySelector("h1").textContent, "YouTube Music");
+    assert.match(hero.textContent, /Playlists by link/);
+    assert.match(hero.textContent, /1 playlist in your library/);
+    const buttons = h.$$(".collection-hero button").map((b) => b.textContent);
+    assert.ok(!buttons.some((t) => /Connect/.test(t)), "no Connect button");
+    assert.equal(buttons[0], "Add playlist");
+    assert.deepEqual(h.$$(".stack-card").map((s) => s.querySelector(".stack-open").getAttribute("aria-label")), ["Open From YouTube"]);
+    assert.ok(h.$$("p").some((p) => /may not have lyrics/.test(p.textContent)));
+  } finally {
+    useLibrary.setState({ playlists: [] });
+    await h.close();
+  }
+});
+
+test("a YouTube Music playlist link parses, opens RemotePlaylistView directly and saves under YouTube Music in My Space", async () => {
+  assert.equal(youtubePlaylistId("https://music.youtube.com/playlist?list=PLFgquLnL59alCl_2TQvOiD5Vgm1hCaGSI"), "PLFgquLnL59alCl_2TQvOiD5Vgm1hCaGSI");
+  assert.equal(youtubePlaylistId("https://www.youtube.com/watch?v=dQw4w9WgXcQ&list=RDCLAK5uy_kmPRjHDECIcuVwnKsx2Ng7fyNgFKWNJFs"), "RDCLAK5uy_kmPRjHDECIcuVwnKsx2Ng7fyNgFKWNJFs");
+  assert.equal(youtubePlaylistId("https://open.spotify.com/playlist/37i9dQZF1DX0XUfTFmNBRM"), null);
+
+  const ytId = "PLFgquLnL59alCl_2TQvOiD5Vgm1hCaGSI";
+  const link = `https://music.youtube.com/playlist?list=${ytId}`;
+  const tracks = [
+    { id: "ai123456789", title: "AI Mix Track", artist: "Creator Channel", duration: 215, thumb: "" },
+    { id: "mix98765432", title: "Late Night Mix", artist: "DJ Upload", duration: 3665, thumb: "" },
+  ];
+  globalThis.window.bytune = {
+    ...globalThis.bytune,
+    getPlaylistPage: async () => ({ title: "My YT Mix", credit: "Creator", meta: "PLAYLIST • 2 TRACKS", thumb: "", tracks }),
+  };
+  await importFromText(link);
+  assert.deepEqual(useUI.getState().view, { name: "ytplaylist", param: ytId });
+
+  const h = await mount(React.createElement(RemotePlaylistView, { playlistId: ytId }));
+  try {
+    await settle();
+    const ask = useUI.getState().dialog;
+    assert.equal(ask?.title, "Add this playlist to your library?");
+    assert.equal(ask?.initialValue, "My YT Mix");
+    await act(async () => ask.onConfirm("Saved YT Mix"));
+    const kept = useLibrary.getState().playlists.find((p) => p.name === "Saved YT Mix");
+    assert.ok(kept, "playlist saved to library");
+    assert.deepEqual(kept.tracks.map((t) => t.id), ["ai123456789", "mix98765432"], "original video ids preserved without re-matching");
+    assert.deepEqual(kept.from, { app: "youtube", link }, "My Space lists it under YouTube Music");
+  } finally {
+    useUI.setState({ dialog: null });
     useLibrary.setState({ playlists: [] });
     await h.close();
   }

@@ -172,11 +172,11 @@ function LibraryPill({ rail }: { rail: boolean }) {
     pinned: singlePinned("local"),
     singleKey: "local",
   };
-  // My Space opens like a folder: Spotify and Apple Music inside, each with its account and the playlists brought in from it.
+  // My Space opens like a folder: Spotify, Apple Music and YouTube Music inside, each with the playlists brought in from it.
   const spaceRow: LibRow = {
     id: SPACE_ROW,
     title: "My Space",
-    subtitle: "Spotify and Apple Music",
+    subtitle: "Spotify, Apple Music & YouTube Music",
     thumb: SPACE_COVER,
     kind: "space",
     pinned: singlePinned("spotify"),

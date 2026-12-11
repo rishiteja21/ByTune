@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { parsePlaylistContinuation, parsePlaylistShelf, parseRemotePlaylistPage } from "../.test-build/ytm.mjs";
+import { parseMixPlaylistPage, parsePlaylistContinuation, parsePlaylistShelf, parseRemotePlaylistPage } from "../.test-build/ytm.mjs";
 
 const row = (n) => ({
   musicResponsiveListItemRenderer: {
@@ -101,4 +101,54 @@ test("a playlist page counts and lists every page, not just the first 100", () =
   assert.equal(page.tracks.length, 180, "the repeated row 100 is kept once");
   assert.equal(page.tracks[179].title, "Song 180");
   assert.match(page.meta, /180 TRACKS/);
+});
+
+test("parseMixPlaylistPage reads dynamic RD mixes including the selected track", () => {
+  const mix = parseMixPlaylistPage({
+    contents: {
+      singleColumnMusicWatchNextResultsRenderer: {
+        tabbedRenderer: {
+          watchNextTabbedResultsRenderer: {
+            tabs: [{
+              tabRenderer: {
+                content: {
+                  musicQueueRenderer: {
+                    content: {
+                      playlistPanelRenderer: {
+                        title: "My Supermix",
+                        contents: [
+                          {
+                            playlistPanelVideoRenderer: {
+                              videoId: "vid00000001",
+                              selected: true,
+                              title: { runs: [{ text: "Selected AI Track" }] },
+                              longBylineText: { runs: [{ text: "Creator" }] },
+                              lengthText: { runs: [{ text: "4:12" }] },
+                              thumbnail: { thumbnails: [{ url: "https://i.ytimg.com/vi/vid00000001/hqdefault.jpg", width: 480, height: 360 }] },
+                            },
+                          },
+                          {
+                            playlistPanelVideoRenderer: {
+                              videoId: "vid00000002",
+                              title: { runs: [{ text: "Second Mix Track" }] },
+                              longBylineText: { runs: [{ text: "DJ Channel" }] },
+                              lengthText: { runs: [{ text: "1:02:33" }] },
+                              thumbnail: { thumbnails: [{ url: "https://i.ytimg.com/vi/vid00000002/hqdefault.jpg", width: 480, height: 360 }] },
+                            },
+                          },
+                        ],
+                      },
+                    },
+                  },
+                },
+              },
+            }],
+          },
+        },
+      },
+    },
+  });
+  assert.equal(mix.title, "My Supermix");
+  assert.equal(mix.meta, "MIX • 2 TRACKS");
+  assert.deepEqual(mix.tracks.map((t) => [t.id, t.duration]), [["vid00000001", 252], ["vid00000002", 3753]]);
 });

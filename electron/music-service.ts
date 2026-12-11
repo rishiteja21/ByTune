@@ -20,7 +20,7 @@ import { embeddedLrc, fetchLyrics } from "./lyrics";
 import { largestThumbUrl, upgradeThumb } from "./artwork";
 import { getPoToken, invalidatePoToken } from "./po-token";
 import { DEFAULT_MARKET, rejectsMarket, resolveMarket, type ResolvedMarket } from "./market";
-import { SEARCH_FILTER_PARAMS, callBrowse, callBrowseContinuation, callSearch, callSearchContinuation, callSearchSuggestions, parseArtistPage, parseChartsShelves, pageCredit, parseMoodCovers, parseMoodPage, parseMoods, parsePodcastEpisodes, parsePodcastPage, parsePodcastShelves, parsePlaylistContinuation, parsePlaylistShelf, parseQueueCredits, parseRadioPage, parseRemotePlaylistPage, parseReleasePage, parseSearchPage, parseSearchSuggestions } from "./ytm";
+import { SEARCH_FILTER_PARAMS, callBrowse, callBrowseContinuation, callSearch, callSearchContinuation, callSearchSuggestions, parseArtistPage, parseChartsShelves, pageCredit, parseMixPlaylistPage, parseMoodCovers, parseMoodPage, parseMoods, parsePodcastEpisodes, parsePodcastPage, parsePodcastShelves, parsePlaylistContinuation, parsePlaylistShelf, parseQueueCredits, parseRadioPage, parseRemotePlaylistPage, parseReleasePage, parseSearchPage, parseSearchSuggestions } from "./ytm";
 import type { Credits, ParsedSong } from "./ytm";
 import type { MoodEntry } from "./moods";
 import type {
@@ -677,10 +677,19 @@ export async function getAlbum(albumId: string): Promise<{ album: Album; tracks:
  */
 export async function getPlaylistPage(playlistId: string): Promise<RemotePlaylistPage> {
   const yt = await getYT();
-  const id = /^VL|^PL|^OLAK5uy/.test(playlistId) ? playlistId : `VL${playlistId}`;
-  const response = await withRetry(() => callBrowse(yt, id));
-  const more = await restOfShelf(yt, parsePlaylistShelf(response)?.continuation ?? null, pageCredit(response));
-  return parseRemotePlaylistPage(response, id, more);
+  const rawId = playlistId.replace(/^VL/, "");
+  const id = `VL${rawId}`;
+  try {
+    const response = await withRetry(() => callBrowse(yt, id));
+    const more = await restOfShelf(yt, parsePlaylistShelf(response)?.continuation ?? null, pageCredit(response));
+    const page = parseRemotePlaylistPage(response, id, more);
+    if (page.tracks.length || !/^RD(?!CLAK)/.test(rawId)) return page;
+  } catch (err) {
+    if (!/^RD(?!CLAK)/.test(rawId)) throw err;
+  }
+  // Dynamic YouTube mixes (RD… other than curated RDCLAK editorial playlists) live on /next, not /browse.
+  const mix: any = await withRetry(() => yt.actions.execute("next", { playlistId: rawId, client: "YTMUSIC" }));
+  return parseMixPlaylistPage(mix?.data ?? null);
 }
 
 export async function getPlaylist(

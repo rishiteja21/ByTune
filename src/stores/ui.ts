@@ -25,12 +25,14 @@ export type ViewName =
   | "settings"
   /** a playlist being imported (lib/importSongs) */
   | "import"
-  /** My Space: the music apps brought into ByTune, Spotify and Apple Music */
+  /** My Space: the music apps brought into ByTune, Spotify, Apple Music and YouTube Music */
   | "space"
   /** Spotify in My Space; with a param, one of the connected account's playlists (its id, or "liked") */
   | "spotify"
   /** Apple Music in My Space; with a param, one of the connected account's library playlists (its id) */
-  | "apple";
+  | "apple"
+  /** YouTube Music in My Space */
+  | "youtube";
 
 export interface View {
   name: ViewName;

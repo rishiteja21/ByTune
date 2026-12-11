@@ -1,5 +1,5 @@
 /**
- * One app inside My Space, Spotify or Apple Music, under the app's own mark and a light of its colour:
+ * One app inside My Space, Spotify, Apple Music or YouTube Music, under the app's own mark and a light of its colour:
  * the connected account's playlists (each opening matched to YouTube Music), and the playlists brought
  * into the library from the app, by link or saved from the account. Add playlist takes another link at
  * any time, connected or not; not connected, the page offers to connect as well.
@@ -17,7 +17,7 @@ import { useUI, type MenuItem } from "../stores/ui";
 import type { SpotifyPlaylistInfo } from "../types";
 
 export interface SpaceApp {
-  app: "spotify" | "apple";
+  app: "spotify" | "apple" | "youtube";
   name: string;
   mark: ReactNode;
   light: string;
@@ -166,7 +166,9 @@ export function SpaceAppView({ app }: { app: SpaceApp }) {
       <section aria-label={`From ${app.name}, in your library`} className="mt-10">
         <h2 className="section-title text-[19px] mb-1.5">In your library</h2>
         <p className="text-[13px] text-ink-dim mb-4 max-w-[60ch]">
-          Playlists you add with {aApp(app.app)} link, or save from your account, play from YouTube Music and sync with your library.
+          {app.app === "youtube"
+            ? "Playlists you add with a YouTube Music link stay as-is (including mixes, uploads and AI-made tracks), play directly from YouTube Music, and sync with your library."
+            : `Playlists you add with ${aApp(app.app)} link, or save from your account, play from YouTube Music and sync with your library.`}
         </p>
         {added.length ? (
           <div className="stack-grid">
@@ -183,8 +185,9 @@ export function SpaceAppView({ app }: { app: SpaceApp }) {
       </section>
 
       <p className="pt-10 text-[12px] text-ink-faint leading-relaxed max-w-2xl">
-        Songs play from YouTube Music, matched by title, artist and length. ByTune reads {app.name} the way its own web player does, which isn&apos;t an
-        official {app.name} feature, so it may stop working.
+        {app.app === "youtube"
+          ? "Reads public and unlisted YouTube Music playlists directly without signing in. Mixes, user uploads and AI-made songs play as their original tracks and may not have lyrics."
+          : `Songs play from YouTube Music, matched by title, artist and length. ByTune reads ${app.name} the way its own web player does, which isn't an official ${app.name} feature, so it may stop working.`}
       </p>
     </div>
   );

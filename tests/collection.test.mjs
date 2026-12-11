@@ -78,6 +78,7 @@ test("the left-panel row of the page open in the middle panel", () => {
   assert.deepEqual(open({ name: "spotify", param: "liked" }), [space]);
   assert.deepEqual(open({ name: "apple" }), [space]);
   assert.deepEqual(open({ name: "apple", param: "p.V7VYlqXFvJXN3B" }), [space]);
+  assert.deepEqual(open({ name: "youtube" }), [space]);
   assert.deepEqual(open({ name: "playlist", param: "pl1" }), [mix]);
   assert.deepEqual(open({ name: "folder", param: "f1" }), [folder]);
   assert.deepEqual(open({ name: "artist", param: "UCabc" }), [artist, artistList], "the artist, and the playlist that opens the artist");

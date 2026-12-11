@@ -31,13 +31,13 @@ export interface Playlist {
       songs' covers. The playlist's picture in the sidebar, Library and folders (lib/collection
       playlistThumb); its own page's wall stays its songs' covers. */
   cover?: string;
-  /** the Spotify or Apple Music playlist it was brought in from: My Space lists it under that app */
+  /** the Spotify, Apple Music or YouTube Music playlist it was brought in from: My Space lists it under that app */
   from?: PlaylistFrom;
 }
 
-/** Where a playlist came from: a Spotify or Apple Music playlist, by its link when it has one. */
+/** Where a playlist came from: a Spotify, Apple Music or YouTube Music playlist, by its link when it has one. */
 export interface PlaylistFrom {
-  app: "spotify" | "apple";
+  app: "spotify" | "apple" | "youtube";
   link?: string;
 }
 

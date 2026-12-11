@@ -9,7 +9,7 @@
  */
 import { create } from "zustand";
 import { smoothSleeves } from "./artwork";
-import { APPLE_SLEEVE, DOWNLOADS_COVER, LIKED_COVER, LOCAL_COVER, REPLAY_COVER, SPACE_COVER, SPOTIFY_SLEEVE } from "./libraryCovers";
+import { APPLE_SLEEVE, DOWNLOADS_COVER, LIKED_COVER, LOCAL_COVER, REPLAY_COVER, SPACE_COVER, SPOTIFY_SLEEVE, YOUTUBE_SLEEVE } from "./libraryCovers";
 
 /** Device pixels a side: the biggest a sleeve shows (a stack in a collection, at 2×) and then some. */
 const SIZE = 512;
@@ -59,7 +59,7 @@ export function prepareSmoothCovers(): void {
   if (started || typeof document === "undefined") return;
   started = true;
   void (async () => {
-    for (const url of [SPOTIFY_SLEEVE, APPLE_SLEEVE, SPACE_COVER, LIKED_COVER, REPLAY_COVER, DOWNLOADS_COVER, LOCAL_COVER]) {
+    for (const url of [SPOTIFY_SLEEVE, APPLE_SLEEVE, YOUTUBE_SLEEVE, SPACE_COVER, LIKED_COVER, REPLAY_COVER, DOWNLOADS_COVER, LOCAL_COVER]) {
       try {
         const blob = await smooth(url);
         if (blob) smoothSleeves.set(url, blob);
