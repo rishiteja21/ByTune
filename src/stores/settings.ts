@@ -3,7 +3,16 @@ import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 import { storage } from "../lib/persist";
 import type { MatchLanguage } from "../../electron/track-match";
+import {
+  DEFAULT_DOWNLOAD_FORMAT,
+  DEFAULT_MP3_QUALITY,
+  normalizeDownloadFormat,
+  normalizeMp3Quality,
+  type DownloadFormat,
+  type Mp3Quality,
+} from "../lib/download-format";
 
+export type { DownloadFormat, Mp3Quality } from "../lib/download-format";
 export type StreamQuality = "low" | "medium" | "high" | "lossless";
 export type DownloadQuality = "standard" | "high" | "lossless";
 
@@ -41,6 +50,10 @@ interface SettingsState {
   /* Downloads */
   downloadDir: string | null;
   downloadQuality: DownloadQuality;
+  /** File type for new downloads: M4A (the default) or MP3 transcoded inside ByTune. */
+  downloadFormat: DownloadFormat;
+  /** Output quality for MP3 downloads. */
+  mp3Quality: Mp3Quality;
   exportDownloads: boolean;
 
   /* Playback */
@@ -99,6 +112,8 @@ interface SettingsState {
 
   setDownloadDir(dir: string | null): void;
   setDownloadQuality(q: DownloadQuality): void;
+  setDownloadFormat(format: DownloadFormat): void;
+  setMp3Quality(quality: Mp3Quality): void;
   setExportDownloads(v: boolean): void;
   setStreamingQuality(q: StreamQuality): void;
   setCrossfadeSeconds(v: number): void;
@@ -139,6 +154,8 @@ export const useSettings = create<SettingsState>()(
     (set) => ({
       downloadDir: null,
       downloadQuality: "lossless",
+      downloadFormat: DEFAULT_DOWNLOAD_FORMAT,
+      mp3Quality: DEFAULT_MP3_QUALITY,
       exportDownloads: false,
 
       streamingQuality: "high",
@@ -180,6 +197,8 @@ export const useSettings = create<SettingsState>()(
 
       setDownloadDir: (downloadDir) => set({ downloadDir }),
       setDownloadQuality: (downloadQuality) => set({ downloadQuality }),
+      setDownloadFormat: (downloadFormat) => set({ downloadFormat: normalizeDownloadFormat(downloadFormat) }),
+      setMp3Quality: (mp3Quality) => set({ mp3Quality: normalizeMp3Quality(mp3Quality) }),
       setExportDownloads: (exportDownloads) => set({ exportDownloads }),
       setStreamingQuality: (streamingQuality) => set({ streamingQuality }),
       setCrossfadeSeconds: (crossfadeSeconds) => set({ crossfadeSeconds }),

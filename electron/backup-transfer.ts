@@ -21,6 +21,8 @@ export const DEVICE_LOCAL_SETTINGS = new Set(["downloadDir", "localMusicFolder",
 export const SETTINGS_KEYS = new Set([
   "downloadDir",
   "downloadQuality",
+  "downloadFormat",
+  "mp3Quality",
   "exportDownloads",
   "streamingQuality",
   "crossfadeSeconds",
@@ -144,7 +146,7 @@ export function settingsFromBackup(incoming: unknown, currentEnvelope: unknown):
       continue;
     }
     // A malformed gains list would break the equalizer and the Settings page.
-    if (k in inc && (k !== "eqGains" || eqGainsOk(inc[k])) && (k !== "eqPresets" || eqPresetsOk(inc[k])) && (k !== "loudnessLevel" || ["off", "quiet", "normal", "loud"].includes(inc[k] as string)) && (k !== "matchLanguage" || matchLanguageOk(inc[k])) && (k !== "profilePhoto" || profilePhotoOk(inc[k])) && (k !== "hiddenShortcuts" || hiddenShortcutsOk(inc[k]))) next[k] = inc[k];
+    if (k in inc && (k !== "eqGains" || eqGainsOk(inc[k])) && (k !== "eqPresets" || eqPresetsOk(inc[k])) && (k !== "loudnessLevel" || ["off", "quiet", "normal", "loud"].includes(inc[k] as string)) && (k !== "matchLanguage" || matchLanguageOk(inc[k])) && (k !== "profilePhoto" || profilePhotoOk(inc[k])) && (k !== "hiddenShortcuts" || hiddenShortcutsOk(inc[k])) && (k !== "downloadFormat" || ["m4a", "mp3"].includes(inc[k] as string)) && (k !== "mp3Quality" || ["128", "192", "256", "320", "v0", "v2"].includes(inc[k] as string))) next[k] = inc[k];
   }
   return next;
 }

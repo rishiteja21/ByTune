@@ -28,7 +28,10 @@ Main process  (Electron, electron/)
   media-controls.ts Windows media flyout + media keys via ByTuneMedia.exe
                     (media-helper.cs): full-size cover instead of Chromium's
                     150px copy
-  downloads.ts      track downloader with progress events
+  downloads.ts      track downloader with progress events, MP3 queue stage and fallback
+  encoder.ts        bundled encoder path (resources/ffmpeg or vendor/ffmpeg), never PATH
+  mp3-encode.ts     ffmpeg child process arguments, progress, cancel and cleanup
+  id3-tags.ts       ID3v2.3 tag and cover writer for MP3 downloads
   persist.ts        JSON persistence for renderer stores (+ legacy migration)
   sync-merge.ts     library merge for account sync
         │
@@ -53,7 +56,7 @@ Note that YouTube actively changes this plumbing; if playback ever breaks, updat
 ## Persistence
 
 - Library, settings, recents and listening history are persisted as JSON in the app's user-data directory and restored on launch (`persist.ts`).
-- Downloads are written as `.m4a` files to the user-configured downloads folder and tracked in a download registry that is reconciled at boot.
+- Downloads are written to the user-configured downloads folder as `.m4a` (default) or `.mp3` files and tracked in a download registry that is reconciled at boot. M4A downloads use the built-in M4A tag writer. MP3 downloads run the bundled FFmpeg encoder (libmp3lame) as a child process of the main process, write ID3v2.3 tags and cover art themselves, and keep the original M4A when conversion fails. The encoder binaries are fetched at build time (pinned URLs and SHA-256) into gitignored `vendor/ffmpeg/` folders and copied into app resources by `scripts/after-pack.cjs`. Details: [MP3_DOWNLOADS.md](MP3_DOWNLOADS.md).
 - With an account (optional), the library is backed up to Supabase and merged across devices (`sync-merge.ts`); guest data stays on the device only.
 
 ## Automix

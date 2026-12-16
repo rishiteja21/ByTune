@@ -63,9 +63,11 @@ Statuses: **IMPLEMENTED** (works end-to-end) · **PARTIAL** (some of the surface
 | Feature | Status |
 |---|---|
 | Queue, concurrency (2), cancel, retry | IMPLEMENTED (`electron/downloads.ts`) |
-| Progress + lifecycle events | IMPLEMENTED (`download:event` channel) |
-| Metadata + cover embedding | BLOCKED — needs a tagger dependency (mp4/flac writers); not faked |
-| Download quality | IMPLEMENTED (ceiling passed to the resolver) |
+| Progress + lifecycle events | IMPLEMENTED (`download:event` channel; separate Downloading and Converting stages for MP3, fallback event keeps the original M4A) |
+| Download format and per-download choice | IMPLEMENTED: M4A (default) or MP3; Download format and MP3 bitrate settings (`downloadFormat`, `mp3Quality`), plus right-click Download as submenu; retry keeps the choice |
+| MP3 downloads | IMPLEMENTED: bundled FFmpeg (libmp3lame) child process in the main process, CBR 128/192/256/320 kbps and VBR V0/V2, ID3v2.3 tags plus cover art written by ByTune (`electron/mp3-encode.ts`, `electron/encoder.ts`, `electron/id3-tags.ts`, `scripts/fetch-encoder.mjs`) |
+| Metadata + cover embedding | IMPLEMENTED for M4A downloads (`electron/m4a-tags.ts`) and MP3 downloads (`electron/id3-tags.ts`: title, artist, album, track number, year, cover art) |
+| Download quality | IMPLEMENTED (ceiling passed to the resolver; MP3 output is lossy and its bitrate is chosen separately, explained in Settings) |
 | Offline playback of saved files | PARTIAL — files land in your download folder; the app doesn't play them back from disk yet |
 | Cache management | N/A — ByTune streams via browser buffering; the fake "cache limit" slider was removed |
 
@@ -131,5 +133,6 @@ CSP meta (script/style/img/media/connect allowlists), `sandbox: true` on the Bro
 ## Known limitations (honest)
 - Lossless/Hi-Res: YouTube Music cannot provide it, and ByTune has no other source.
 - Automix does beat-aligned crossfades; it does not do vocal analysis, bass/filter transitions or tempo stretch (marked BLOCKED, not faked).
-- Download metadata embedding awaits a tagger dependency.
+- MP3 downloads need the bundled encoder, fetched at build time with `npm run encoder:fetch` (or `scripts/fetch-encoder.mjs <target>`); development checkouts without it still download M4A and fall back to M4A on MP3 requests, and live encoder tests skip.
+- Converting existing M4A downloads to MP3 is not built; MP3 conversion happens during a download.
 - Lyrics sources can't be switched off or reordered yet. Every source is asked at once and answers are taken in the default priority order: lrc.red, BiniLyrics, BetterLyrics, Portato, PaxSenix, LyricsPlus, Unison, then the video's own captions and YouTube Music's lyrics tab, then KuGou, LRCLIB and Musixmatch, with Genius's plain text last. Word- or syllable-synced lyrics come first, followed by line-synced lyrics and plain text. Provider order breaks ties within each timing tier.

@@ -120,7 +120,7 @@ Import folders from your PC and they sit beside your streaming library — full 
 
 ![ByTune Downloads page with saved songs under a wall of their covers](docs/screenshots/downloads.jpg)
 
-Save songs for offline listening, with live progress, an "Open folder" shortcut, a configurable download location and a choice of quality. Downloaded songs play from the file, with their title, artist and cover.
+Save songs for offline listening, with live progress, an "Open folder" shortcut, a configurable download location and a choice of quality. Save as M4A (default) or MP3, with CBR 128, 192, 256 or 320 kbps or VBR V0 and V2, chosen in Settings or from the track right-click "Download as" menu. MP3 conversion runs inside ByTune with a bundled GPLv3 FFmpeg (libmp3lame) encoder and shows separate Downloading and Converting stages. Tags for title, artist, album, track number, year and cover art are written into M4A and MP3 files. If MP3 conversion fails, ByTune keeps the original M4A and says why. See [docs/MP3_DOWNLOADS.md](docs/MP3_DOWNLOADS.md) for encoder details, packaging and licensing.
 
 ### Replay
 
@@ -154,7 +154,7 @@ Streaming and download quality, a 10-band equalizer, volume leveling and the out
 | Playlists, liked songs, listening history | ✅ |
 | Playlist export and import (.m3u8, JSON) | ✅ |
 | Local music library (MP3, M4A/AAC, FLAC, WAV, OGG, Opus) | ✅ |
-| Downloads for offline listening | ✅ |
+| Downloads for offline listening (M4A or MP3, tagged with cover art) | ✅ |
 | Listening statistics (Replay) | ✅ |
 | 10-band equalizer, volume leveling, output device picker | ✅ |
 | Crossfade, Automix, skip silence, playback speed, sleep timer | ✅ |
@@ -258,7 +258,7 @@ Yes. Import up to 200 folders and ByTune plays MP3, M4A/AAC, FLAC, WAV, OGG and 
 
 **Can I save songs for offline listening?**
 
-Yes. Downloaded songs play offline from the file, with your choice of folder and quality.
+Yes. Save songs as M4A (default) or MP3, with your choice of folder, download quality and MP3 bitrate. ByTune writes the title, artist, album, track number, year and cover art into the file, and plays downloaded songs offline from the file. MP3 is converted inside ByTune by a bundled encoder; if conversion fails, the original M4A is kept and the app shows a clear error.
 
 **Where do I download ByTune?**
 
@@ -268,7 +268,7 @@ From [bytune.space/download](https://bytune.space/download) or this repository's
 
 **Application** — Electron · React 18 · TypeScript · Tailwind CSS · Zustand
 
-**Streaming & audio** — youtubei.js (YouTube Music / InnerTube) · bgutils-js (BotGuard PO tokens) · music-metadata (local files)
+**Streaming & audio**: youtubei.js (YouTube Music / InnerTube) · bgutils-js (BotGuard PO tokens) · music-metadata (local files) · FFmpeg with libmp3lame (bundled MP3 encoder)
 
 **Sync and Rooms (optional sign-in)** — Google sign-in with the Drive API's hidden app folder (library sync), Supabase (Rooms, and ByTune accounts until they close)
 
@@ -408,7 +408,7 @@ Want to help? [CONTRIBUTING.md](CONTRIBUTING.md) has the setup, tests and pull-r
 
 ## License
 
-Copyright © 2026 Rishiteja Thabeti. ByTune is licensed under the **GNU GPL v3** (see [LICENSE](LICENSE)). Third-party code it includes, and its licenses, are listed in [NOTICE](NOTICE).
+Copyright © 2026 Rishiteja Thabeti. ByTune is licensed under the **GNU GPL v3** (see [LICENSE](LICENSE)). Third-party code and bundled binaries it includes, and their licenses, are listed in [NOTICE](NOTICE). Release packages bundle FFmpeg (built with libmp3lame) under GPLv3 for MP3 downloads; each binary ships with its license and credits files, and the exact versions, sources and SHA-256 checksums are documented in [docs/MP3_DOWNLOADS.md](docs/MP3_DOWNLOADS.md).
 
 The GPL covers ByTune's code, not its name or logo: forks and ports must use their own name and logo and say they're unofficial. Official downloads are only on [bytune.space](https://bytune.space) and this repository's [Releases](https://github.com/rishiteja21/ByTune/releases).
 

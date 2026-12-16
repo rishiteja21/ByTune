@@ -15,6 +15,9 @@ import {
   User,
 } from "lucide-react";
 import { downloadAll, startDownload } from "./downloads";
+import { MP3_QUALITIES, MP3_QUALITY_LABEL } from "./download-format";
+import type { DownloadItem } from "../stores/library";
+import { useSettings } from "../stores/settings";
 import { plural } from "./format";
 import { playlistThumb } from "./collection";
 import { playAlbum } from "./album";
@@ -120,6 +123,32 @@ export function trackMenuItems(track: Track): MenuItem[] {
         }
       },
     });
+    // A per-download format choice: the default above uses the settings, these pick one for this song only.
+    if (!done) {
+      const settings = useSettings.getState();
+      items.push({
+        label: "Download as",
+        icon: Download,
+        children: [
+          {
+            label: "M4A",
+            checked: settings.downloadFormat === "m4a",
+            action: () => void startDownload(track, undefined, { format: "m4a" }),
+          },
+          {
+            label: `MP3 (${MP3_QUALITY_LABEL[settings.mp3Quality]})`,
+            checked: settings.downloadFormat === "mp3",
+            action: () => void startDownload(track, undefined, { format: "mp3" }),
+          },
+          { label: "MP3 bitrate", header: true, separatorBefore: true },
+          ...MP3_QUALITIES.map((quality): MenuItem => ({
+            label: MP3_QUALITY_LABEL[quality],
+            checked: settings.downloadFormat === "mp3" && settings.mp3Quality === quality,
+            action: () => void startDownload(track, undefined, { format: "mp3", mp3Quality: quality }),
+          })),
+        ],
+      });
+    }
   }
 
   if (track.artistId) {
@@ -286,7 +315,7 @@ export function confirmClearHistory(): void {
   });
 }
 
-export function downloadMenuItems(track: Track, path: string | null): MenuItem[] {
+export function downloadMenuItems(track: Track, path: string | null, item?: Pick<DownloadItem, "format" | "mp3Quality">): MenuItem[] {
   return [
     {
       label: "Show in folder",
@@ -298,7 +327,8 @@ export function downloadMenuItems(track: Track, path: string | null): MenuItem[]
     {
       label: "Retry download",
       icon: RotateCcw,
-      action: () => void startDownload(track),
+      action: () =>
+        void startDownload(track, undefined, item ? { format: item.format, mp3Quality: item.mp3Quality } : undefined),
     },
   ];
 }

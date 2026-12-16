@@ -34,7 +34,7 @@ function DownloadCover({ item }: { item: DownloadItem }) {
           {item.track.thumb && (
             <span aria-hidden className="dl-fill" style={{ backgroundImage: `url(${JSON.stringify(upgradeArtwork(item.track.thumb))})` }} />
           )}
-          <span className="dl-pct">{pct}%</span>
+          <span className="dl-pct">{item.stage === "converting" && item.total <= 0 ? "MP3" : `${pct}%`}</span>
         </>
       )}
       {item.status === "done" && (
@@ -57,9 +57,25 @@ function DownloadCover({ item }: { item: DownloadItem }) {
 }
 
 function StatusText({ item }: { item: DownloadItem }) {
-  if (item.status === "downloading") return <span className="text-accent">Downloading · {Math.round(item.progress * 100)}%</span>;
+  if (item.status === "downloading") {
+    if (item.stage === "converting") {
+      return (
+        <span className="text-accent">
+          Converting to MP3{item.total > 0 ? ` · ${Math.round(item.progress * 100)}%` : "..."}
+        </span>
+      );
+    }
+    return <span className="text-accent">Downloading · {Math.round(item.progress * 100)}%</span>;
+  }
   if (item.status === "queued") return <span className="text-ink-dim">Waiting to download</span>;
   if (item.status === "failed") return <span className="text-red-400">Couldn't download</span>;
+  if (item.warning) {
+    return (
+      <span className="text-amber-400" title={item.warning}>
+        {item.warning}
+      </span>
+    );
+  }
   return <span className="text-ink-faint">Saved</span>;
 }
 
@@ -116,7 +132,12 @@ function DownloadRow({
         }`}
       >
         {item.status === "failed" && (
-          <IconBtn icon={RotateCcw} title="Retry download" onClick={() => void startDownload(item.track)} size="sm" />
+          <IconBtn
+            icon={RotateCcw}
+            title="Retry download"
+            onClick={() => void startDownload(item.track, undefined, { format: item.format, mp3Quality: item.mp3Quality })}
+            size="sm"
+          />
         )}
         {busy && <IconBtn icon={X} title="Cancel download" danger onClick={() => cancelDownload(item.track.id)} size="sm" />}
         {item.status === "done" && item.path && (
@@ -215,7 +236,7 @@ export function DownloadsView() {
               key={item.track.id}
               item={item}
               onPlay={item.status === "done" ? () => play(saved.findIndex((t) => t.id === item.track.id)) : undefined}
-              onOpenMenu={(x, y) => openContextMenu(x, y, downloadMenuItems(item.track, item.path))}
+              onOpenMenu={(x, y) => openContextMenu(x, y, downloadMenuItems(item.track, item.path, item))}
               onRemove={removeDownload}
               onHover={rowLight.hover}
             />
