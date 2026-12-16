@@ -91,7 +91,7 @@ jobs:
         # install on Macs where it can never launch.
         run: |
           set -euo pipefail
-          ver() { awk -F. '{ printf "%d%03d%03d\\n", $1, $2, $3 }' <<< "$1"; }
+          ver() { awk -F. '{ printf "%d%03d%03d\n", $1, $2, $3 }' <<< "$1"; }
           check() {
             codesign --verify --deep --strict --verbose=2 "$1"
             codesign -dv "$1" 2>&1 | grep -E "^(Identifier|Signature|Sealed Resources)" || true
