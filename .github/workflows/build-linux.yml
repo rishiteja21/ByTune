@@ -56,6 +56,11 @@ jobs:
           npm ci
           npm ci --prefix build/linux
 
+      - name: Fetch MP3 encoder
+        # Pinned ffmpeg builds (GPLv3, libmp3lame) for x64 and arm64; scripts/after-pack.cjs
+        # copies the matching binary into each package's resources/ffmpeg folder.
+        run: node scripts/fetch-encoder.mjs linux-x64 linux-arm64
+
       - name: Build renderer + electron main
         run: npm run build
         env:
@@ -85,7 +90,7 @@ jobs:
           for yml in latest-linux*.yml; do echo "== $yml"; cat "$yml"; done
           echo "== deb"
           dpkg-deb --info bytune_*_amd64.deb
-          dpkg-deb --contents bytune_*_amd64.deb | grep -E "applications/bytune\.desktop|apparmor-profile|/opt/ByTune/bytune$|chrome-sandbox"
+          dpkg-deb --contents bytune_*_amd64.deb | grep -E "applications/bytune\\.desktop|apparmor-profile|/opt/ByTune/bytune$|chrome-sandbox"
           echo "== AppImage desktop entry"
           (mkdir -p /tmp/appimage && cd /tmp/appimage && "$GITHUB_WORKSPACE/release/ByTune-x86_64.AppImage" --appimage-extract '*.desktop' >/dev/null && cat squashfs-root/*.desktop)
           test "$(grep -o 'x-scheme-handler/bytune;' /tmp/appimage/squashfs-root/*.desktop | wc -l)" = 1
