@@ -342,7 +342,7 @@ const EVERY_SETTING = [
   "Streaming quality", "Volume leveling", "Output device", "Equalizer", "Prevent clipping",
   "Synced lyrics", "Blur unfocused lyrics", "Romanized lyrics", "Lyrics timing",
   "Reduce animation", "Reduce dynamic blur", "Liquid glass", "Full-screen cover art", "Animated cover art", "Legacy mesh gradient", "Hide volume bar",
-  "Local music folders", "Add a folder", "Rescan library", "Filter non-music audio", "Download folder", "Download quality", "Export compatible downloads",
+  "Local music folders", "Add a folder", "Rescan library", "Filter non-music audio", "Download folder", "Download quality", "Download format", "MP3 bitrate", "Export compatible downloads",
   "Replay", "Export data", "Import data", "Reset app data", "ByTune website",
 ];
 

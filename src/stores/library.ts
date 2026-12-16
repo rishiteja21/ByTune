@@ -6,6 +6,7 @@ import { recordDeletionChanges } from "../lib/deletion-sync";
 import type { DeletionChange, DeletionSync } from "../lib/deletion-sync";
 import { activeSort, type PlaylistSort } from "../lib/playlistSort";
 import type { Track } from "../types";
+import type { DownloadFormat, Mp3Quality } from "../lib/download-format";
 
 export interface Playlist {
   id: string;
@@ -73,6 +74,13 @@ export interface DownloadItem {
   progress: number;
   downloaded: number;
   total: number;
+  /** Which stage a running download is in: the transfer, or MP3 conversion after it. */
+  stage?: "downloading" | "converting";
+  /** The format and MP3 quality chosen for this download (settings default or a per-download override). */
+  format?: DownloadFormat;
+  mp3Quality?: Mp3Quality;
+  /** A saved file that needs attention, e.g. "Saved as M4A: MP3 conversion failed". */
+  warning?: string;
 }
 
 /** Pinnable library shortcuts — Liked Songs, Downloads, Local Music. */

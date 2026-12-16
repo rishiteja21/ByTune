@@ -37,6 +37,7 @@ import { buildTrayMenu, closeAction } from "./close-to-tray";
 import { placeOnScreen, readWindowState } from "./window-state";
 import { getWindowActivity, hideWindow, trackWindowActivity } from "./window-activity";
 import type { Track } from "../src/types";
+import type { DownloadFormat, Mp3Quality } from "../src/lib/download-format";
 import { Agent, setGlobalDispatcher } from "undici";
 
 // Every fetch in this process may take up to 64 KB of response headers. Node stops at 16 KB, and on
@@ -1091,16 +1092,61 @@ function registerIpc(): void {
     return "Not allowed";
   });
 
-  ipc.handle("download:start", async (_e, track: Track, dir?: string, quality?: string, exportCompat?: boolean) => {
-    if (dir && !isApprovedPath(dir)) throw new Error("Download folder not approved");
-    if (exportCompat === true) approveDir(downloads.exportDownloadDir());
-    const caps: Record<string, number | undefined> = { standard: 128, high: 192, lossless: undefined };
-    return downloads.enqueueDownload(track, dir, quality ? caps[quality] : undefined, exportCompat === true);
-  });
+  ipc.handle(
+    "download:start",
+    async (_e, rawTrack: unknown, dir?: unknown, quality?: unknown, exportCompat?: unknown, format?: unknown, mp3Quality?: unknown) => {
+      // IPC input is rebuilt from checked fields: the id names the temp file and the text
+      // fields become tags and the file name, so nothing hostile or unbounded may pass.
+      if (!rawTrack || typeof rawTrack !== "object" || Array.isArray(rawTrack)) throw new Error("Invalid download track");
+      const t = rawTrack as Record<string, unknown>;
+      if (typeof t.id !== "string" || !/^[A-Za-z0-9_-]{1,64}$/.test(t.id)) throw new Error("Invalid download track");
+      const text = (v: unknown, max: number): string =>
+        typeof v === "string" ? v.replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ").trim().slice(0, max) : "";
+      const title = text(t.title, 500);
+      const artist = text(t.artist, 500);
+      if (!title || !artist) throw new Error("Invalid download track");
+      const clean: Track = {
+        id: t.id,
+        title,
+        artist,
+        duration: typeof t.duration === "number" && Number.isFinite(t.duration) && t.duration >= 0 ? Math.min(t.duration, 24 * 3600) : 0,
+        thumb: typeof t.thumb === "string" && /^https?:\/\//i.test(t.thumb) ? t.thumb.slice(0, 2048) : "",
+      };
+      const album = text(t.album, 500);
+      if (album) clean.album = album;
+      if (typeof t.trackNumber === "number" && Number.isInteger(t.trackNumber) && t.trackNumber >= 1 && t.trackNumber <= 999) {
+        clean.trackNumber = t.trackNumber;
+      }
+      const year = typeof t.year === "string" ? t.year.trim() : typeof t.year === "number" ? String(t.year) : "";
+      if (/^\d{4}$/.test(year)) clean.year = year;
+      if (dir !== undefined && typeof dir !== "string") throw new Error("Download folder not approved");
+      if (dir && !isApprovedPath(dir)) throw new Error("Download folder not approved");
+      if (format !== undefined && (typeof format !== "string" || (format !== "m4a" && format !== "mp3"))) {
+        throw new Error("Invalid download format");
+      }
+      if (
+        mp3Quality !== undefined &&
+        (typeof mp3Quality !== "string" || !["128", "192", "256", "320", "v0", "v2"].includes(mp3Quality))
+      ) {
+        throw new Error("Invalid MP3 quality");
+      }
+      if (exportCompat === true) approveDir(downloads.exportDownloadDir());
+      const caps: Record<string, number | undefined> = { standard: 128, high: 192, lossless: undefined };
+      const cap = typeof quality === "string" ? caps[quality] : undefined;
+      return downloads.enqueueDownload(
+        clean,
+        dir as string | undefined,
+        cap,
+        exportCompat === true,
+        format as DownloadFormat | undefined,
+        mp3Quality as Mp3Quality | undefined
+      );
+    }
+  );
   ipc.handle("download:cancel", (_e, id: string) => downloads.cancelDownload(String(id ?? "")));
   ipc.handle("download:queue", () => downloads.queueSnapshot());
   downloads.addDownloadListener((e) => {
-    if (e.type === "done" && e.path) downloaded.noteDownloaded(e.id, e.path);
+    if ((e.type === "done" || e.type === "fallback") && e.path) downloaded.noteDownloaded(e.id, e.path);
     try {
       mainWindow?.webContents.send("download:event", e);
     } catch {

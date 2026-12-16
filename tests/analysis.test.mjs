@@ -3,6 +3,23 @@ import assert from "node:assert/strict";
 import { analyseBuffer, analyseInSlices, analyseTrack, peekAnalysis } from "../.test-build/analysis.mjs";
 import { analyseBuffer as reference } from "./fixtures/analysis-reference.mjs";
 
+/** The frozen reference predates key estimation: every other field must still match it exactly. */
+function withoutKey(analysis) {
+  const { key, ...rest } = analysis;
+  return rest;
+}
+
+/** Stereo chord: pure sine tones for the given MIDI notes. */
+function chord(sr, midis, seconds = 4) {
+  const n = Math.round(sr * seconds);
+  const left = new Float32Array(n);
+  for (const midi of midis) {
+    const hz = 440 * Math.pow(2, (midi - 69) / 12);
+    for (let i = 0; i < n; i++) left[i] += 0.15 * Math.sin((2 * Math.PI * hz * i) / sr);
+  }
+  return [left, left.slice()];
+}
+
 /** Stereo click track: a decaying 2 kHz burst on every beat, between a silent lead-in and tail. */
 function clickTrack({ sr = 22050, bpm = 128, lead = 1.3, beats = 80, tail = 2 } = {}) {
   const burst = Math.round(sr * 0.025);
@@ -61,6 +78,24 @@ test("silence has no loudness, onset or beat grid", () => {
   assert.equal(a.onset, null);
   assert.equal(a.intro, null);
   assert.equal(a.outro, null);
+  assert.equal(a.key, null);
+});
+
+test("key estimate: tonal chords get their key; silence and single tones get none", async () => {
+  const c = analyseBuffer(chord(22050, [60, 64, 67]), 22050);
+  assert.equal(c.key?.name, "C major");
+  assert.equal(c.key?.camelot, "8B");
+  assert.ok(c.key && c.key.confidence > 0.55 && c.key.confidence <= 1, `confidence ${c.key?.confidence}`);
+  const am = analyseBuffer(chord(48000, [57, 60, 64]), 48000);
+  assert.equal(am.key?.name, "A minor");
+  assert.equal(am.key?.camelot, "8A");
+  const g = analyseBuffer(chord(22050, [55, 59, 62]), 22050);
+  assert.equal(g.key?.name, "G major");
+  assert.equal(g.key?.camelot, "9B");
+  assert.equal(analyseBuffer(sine(22050), 22050).key, null, "a single sine is not given a key");
+  // Sliced analysis computes the same key as the one-shot pass.
+  const sliced = await analyseInSlices(chord(22050, [60, 64, 67]), 22050, 0);
+  assert.deepStrictEqual(sliced.key, c.key);
 });
 
 const BLOCK = 1 << 15;
@@ -92,13 +127,19 @@ test("the sliced analysis matches the 26f6713 analysis bit for bit", async (t) =
   t.after(() => delete globalThis.scheduler);
   for (const [name, channels, sr] of buffers) {
     const ref = reference(channels, sr);
-    assert.deepStrictEqual(analyseBuffer(channels, sr), ref, `${name}: in one go`);
-    assert.deepStrictEqual(await analyseInSlices(channels, sr, 0), ref, `${name}: a yield after every step`);
-    assert.deepStrictEqual(await analyseInSlices(channels, sr), ref, `${name}: 4 ms slices`);
+    const whole = analyseBuffer(channels, sr);
+    assert.ok("key" in whole, `${name}: key field present`);
+    assert.deepStrictEqual(withoutKey(whole), ref, `${name}: in one go`);
+    const once = await analyseInSlices(channels, sr, 0);
+    assert.deepStrictEqual(withoutKey(once), ref, `${name}: a yield after every step`);
+    assert.deepStrictEqual(once.key, whole.key, `${name}: sliced key matches`);
+    const sliced = await analyseInSlices(channels, sr);
+    assert.deepStrictEqual(withoutKey(sliced), ref, `${name}: 4 ms slices`);
+    assert.deepStrictEqual(sliced.key, whole.key, `${name}: 4 ms sliced key matches`);
   }
   // A long one at the long-song rate, in slices only.
   const long = music(11025, 720, 3, { head: 0.4, tail: 9 });
-  assert.deepStrictEqual(await analyseInSlices(long, 11025), reference(long, 11025), "12 min at 11.025 kHz");
+  assert.deepStrictEqual(withoutKey(await analyseInSlices(long, 11025)), reference(long, 11025), "12 min at 11.025 kHz");
   assert.ok(posts > 0, "the slices yield through scheduler.postTask");
 });
 

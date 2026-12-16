@@ -13,6 +13,8 @@
  * never piles up work.
  */
 
+import { estimateKey, type MusicalKey } from "./musical-key";
+
 const MAX_CACHE = 400;
 
 async function fetchAudio(trackId: string, localPath?: string, maxBytes = Infinity): Promise<ArrayBuffer | null> {
@@ -206,6 +208,7 @@ export interface TrackAnalysis {
   onset: number | null; // first musical onset, seconds
   intro: { bpm: number; at: number } | null; // beat grid over ~15 s after `head`; `at` = first beat at/after head
   outro: { bpm: number; at: number } | null; // beat grid over ~15 s before the end of sound; `at` = last beat before the end of sound
+  key: MusicalKey | null; // estimated musical key (Krumhansl-Schmuckler chroma); null when unclear or silent
 }
 
 /** Samples of the main pass between yields: well under a millisecond. */
@@ -324,7 +327,10 @@ function* analysisSteps(channels: Float32Array[], sampleRate: number): Generator
   const intro = beatGrid(chans, sr, headAt, Math.min(endAt, headAt + span), headAt, true);
   yield;
   const outro = beatGrid(chans, sr, Math.max(headAt, endAt - span), endAt, endAt, false);
-  return { head: headAt / sr, tail: (n - endAt) / sr, lufs, onset, intro, outro };
+  yield;
+  const key = estimateKey(chans, sr);
+  yield;
+  return { head: headAt / sr, tail: (n - endAt) / sr, lufs, onset, intro, outro, key };
 }
 
 /** analyseTrack's measurements of decoded channels, in one go. */

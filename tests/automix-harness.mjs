@@ -240,6 +240,7 @@ async function bundleEngine() {
         export { useRoom, stoppingHere } from "./src/stores/room";
         export { useSleepTimer, parseSleepMinutes, formatSleepLeft } from "./src/lib/sleepTimer";
         export { nextNudges, describeLyricsShift } from "./src/lib/lyricsOffset";
+        export { useTransition } from "./src/stores/transition";
       `,
       resolveDir: fileURLToPath(new URL("..", import.meta.url)),
       sourcefile: "engine-harness.ts",
@@ -397,7 +398,7 @@ export const track = (id, duration) => ({ id, title: id, artist: "Test", album: 
 
 /** What the shared analysis knows about a song (defaults: no silence, no beats, unmeasured). */
 export function setAnalysis(id, partial = {}) {
-  (globalThis.__analysis ||= {})[id] = { head: 0, tail: 0, lufs: null, onset: null, intro: null, outro: null, ...partial };
+  (globalThis.__analysis ||= {})[id] = { head: 0, tail: 0, lufs: null, onset: null, intro: null, outro: null, key: null, ...partial };
 }
 
 /* ------------------------------ query helpers ------------------------------ */

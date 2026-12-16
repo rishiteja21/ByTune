@@ -70,6 +70,13 @@ import {
   X,
 } from "lucide-react";
 import { DOWNLOAD_QUALITY_LABEL, LOUDNESS_LABEL, STREAM_QUALITY_LABEL, useSettings } from "../stores/settings";
+import {
+  DOWNLOAD_FORMAT_LABEL,
+  DOWNLOAD_FORMATS,
+  MP3_QUALITIES,
+  MP3_QUALITY_LABEL,
+  mp3QualitySummary,
+} from "../lib/download-format";
 import { usePanelLayout } from "../stores/panelLayout";
 import { isWindows } from "../lib/platform";
 import { pickSquareImage } from "../lib/imagePick";
@@ -1446,13 +1453,49 @@ function LibraryPane() {
           control={<ChevronRight className="st-go" />}
           onClick={() => void browse()}
         />
-        <Row icon={Download} title="Download quality" note="What a saved track costs on disk">
+        <Row
+          icon={Download}
+          title="Download quality"
+          note={
+            s.downloadFormat === "mp3"
+              ? s.downloadQuality === "lossless"
+                ? "MP3 is always lossy: Lossless caps nothing, the MP3 bitrate below sets the output"
+                : "Caps the source stream before MP3 conversion; the MP3 bitrate below sets the output"
+              : "What a saved track costs on disk"
+          }
+        >
           <Choice
             label="Download quality"
             value={s.downloadQuality}
             options={["standard", "high", "lossless"] as const}
             labels={DOWNLOAD_QUALITY_LABEL}
             onChange={s.setDownloadQuality}
+          />
+        </Row>
+        <Row
+          icon={FileDown}
+          title="Download format"
+          note="File type for new downloads. M4A is the default; MP3 converts inside ByTune"
+        >
+          <Choice
+            label="Download format"
+            value={s.downloadFormat}
+            options={DOWNLOAD_FORMATS}
+            labels={DOWNLOAD_FORMAT_LABEL}
+            onChange={s.setDownloadFormat}
+          />
+        </Row>
+        <Row
+          icon={FileMusic}
+          title="MP3 bitrate"
+          note={`Used when Download format is MP3: ${mp3QualitySummary(s.mp3Quality)}`}
+        >
+          <Choice
+            label="MP3 bitrate"
+            value={s.mp3Quality}
+            options={MP3_QUALITIES}
+            labels={MP3_QUALITY_LABEL}
+            onChange={s.setMp3Quality}
           />
         </Row>
         <Row

@@ -28,6 +28,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperti
 import { flushSync } from "react-dom";
 import { ChevronDown, Heart, Music2 } from "lucide-react";
 import { PlayerBar } from "./PlayerBar";
+import { NowPlayingTransition, useTransitionLayout } from "./TransitionView";
 import { QueuePanel } from "./RightRail";
 import { LyricsView } from "./SyncedLyrics";
 import { requestLyrics } from "./LyricsCenter";
@@ -413,6 +414,10 @@ export function NowPlaying() {
   // blend. Lyrics stay on `track`, whose clock they follow.
   const shown = usePlayer(shownTrack);
   const playing = usePlayer((s) => s.playing);
+  // 0 no transition view, 1 a planned or running one, 2 running plus the next planned.
+  const transitionLayout = useTransitionLayout();
+  const hasTransition = transitionLayout > 0;
+  const dualTransition = transitionLayout === 2;
 
   const liked = useLibrary((s) => (shown ? s.liked.some((t) => t.id === shown.id) : false));
 
@@ -560,8 +565,12 @@ export function NowPlaying() {
              the header and the play bar. Percent-based widths + min() sizing,
              so the composition holds from 16:9 laptops to ultrawides. */
           <div className="flex-1 min-h-0 min-w-0 flex flex-col lg:flex-row items-stretch justify-center gap-8 lg:gap-12 xl:gap-20 px-8 lg:px-14 pb-4">
-            {/* LEFT — the artwork is the hero; info and visualizer stay compact. */}
-            <div className="flex-1 lg:flex-none lg:w-[44%] xl:w-[42%] max-w-[640px] min-w-0 min-h-0 flex flex-col items-center justify-center">
+            {/* LEFT: the artwork is the hero; info and visualizer stay compact. */}
+            <div
+              className={`flex-1 lg:flex-none lg:w-[44%] xl:w-[42%] max-w-[640px] min-w-0 min-h-0 flex flex-col items-center justify-center ${
+                hasTransition ? "fs-has-transition" : ""
+              } ${dualTransition ? "fs-transition-dual" : ""}`}
+            >
               <div className="relative w-full flex justify-center fs-enter">
                 {/* Ambient glow — the sleeve's own accent, spilling behind it, as light added (DitherGlow):
                     a see-through gradient on the room stepped one shade at a time. The longer falloff stands
@@ -629,7 +638,7 @@ export function NowPlaying() {
                   the small fade instead of hard-swapping the words. */}
               <div
                 key={`fsmeta-${shown.id}`}
-                className="mt-7 flex flex-col items-center text-center max-w-full animate-meta-in"
+                className="fs-meta mt-7 flex flex-col items-center text-center max-w-full animate-meta-in"
               >
                 <div className="font-display text-[26px] xl:text-[30px] font-extrabold tracking-[-0.03em] text-white min-w-0 max-w-full">
                   <FitText mode="auto" autoActive={playing} text={shortTitle(shown.title)} full={shown.title} />
@@ -652,12 +661,14 @@ export function NowPlaying() {
                 </div>
               </div>
 
-              {/* Full-width row so the visualizer's percentage width resolves
-                  against the column, not a fit-content wrapper — a fit-content
-                  parent made the container resolve narrow and hug left. */}
-              <div className="mt-7 w-full flex justify-center fs-enter fs-d2">
-                <FsVisualizer playing={playing} />
-              </div>
+              {hasTransition && <NowPlayingTransition />}
+
+              {/* The decorative visualizer steps aside while the transition view is shown. */}
+              {!hasTransition && (
+                <div className="mt-7 w-full flex justify-center fs-enter fs-d2">
+                  <FsVisualizer playing={playing} />
+                </div>
+              )}
             </div>
 
             {/* RIGHT — the mode switch over the existing lyrics / queue views.

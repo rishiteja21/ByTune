@@ -696,7 +696,9 @@ export async function getAlbum(albumId: string): Promise<{ album: Album; tracks:
     description: parsed.description,
     artistId: parsed.header?.artistId,
   };
-  return { album: albumInfo, tracks: parsed.tracks };
+  // Track numbers follow the album's own order; the year is the release's, when YouTube lists one.
+  const tracks = parsed.tracks.map((t, i) => ({ ...t, trackNumber: i + 1, year: albumInfo.year ?? t.year }));
+  return { album: albumInfo, tracks };
 }
 
 /**

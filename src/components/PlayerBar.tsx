@@ -54,6 +54,7 @@ import { useDrag } from "../lib/dnd";
 import { shortTitle } from "../lib/format";
 import { addSongsToPlaylists, newPlaylistWith, toggleLikeSong } from "../lib/devicePlaylists";
 import { FitText } from "./FitText";
+import { TransitionBar, useTransitionLayout } from "./TransitionView";
 import { SLEEP_MAX_MINUTES, formatSleepLeft, parseSleepMinutes, useSleepTimer } from "../lib/sleepTimer";
 
 /* Transport button — 32×32, 16px glyph, colour-only hover (Spotify). */
@@ -214,6 +215,8 @@ export function PlayerBar() {
 
   const liked = useLibrary((s) => (track ? s.liked.some((t) => t.id === track.id) : false));
   const hideVolumeBar = useSettings((s) => s.hideVolumeBar);
+  // One store read tells the centre column whether the transition strip is coming.
+  const hasTransition = useTransitionLayout() > 0;
   const coverDrag = useDrag({ track: track ?? { id: "", title: "", artist: "", duration: 0, thumb: "" } });
 
   /** The "+" beside the track — two top-level options: liked, and the
@@ -384,8 +387,9 @@ export function PlayerBar() {
           )}
         </div>
 
-        {/* Centre — [shuffle prev] play [next repeat], disc dead centre. */}
-        <div className="flex h-14 flex-col justify-center gap-2">
+        {/* Centre: [shuffle prev] play [next repeat], disc dead centre. When a
+            transition is planned or running, a slim strip sits above the seek bar. */}
+        <div className={`flex flex-col justify-center ${hasTransition ? "h-full gap-1" : "h-14 gap-2"}`}>
           <div className="flex w-full items-center gap-4">
             <div className="flex flex-1 items-center justify-end gap-2">
               <TransportButton onClick={toggleShuffle} active={shuffle} title={shuffle ? "Disable Shuffle" : "Enable Shuffle"}>
@@ -422,6 +426,7 @@ export function PlayerBar() {
               </TransportButton>
             </div>
           </div>
+          {hasTransition && <TransitionBar />}
           <SeekBar thin />
         </div>
 

@@ -56,6 +56,15 @@ import { isMac } from "./platform";
 import { useSleepTimer } from "./sleepTimer";
 import { inRoom, stopHere, useRoom } from "../stores/room";
 import {
+  planBlend,
+  planTransition,
+  transitionKey,
+  type PlanAnalysis,
+  type TransitionPlan,
+  type TransitionType,
+} from "./transition-plan";
+import { useTransition, type TransitionViewPlan } from "../stores/transition";
+import {
   deviceChoices,
   outputChangeAction,
   snapshotOutputs,
@@ -86,9 +95,14 @@ const LOCAL_MISSING = "Local file is missing on disk";
 interface FadeState {
   /** ids, to detect the fade's own completion vs an interrupting change */
   fromId: string;
+  /** the outgoing song, for the transition view */
+  from: Track;
   toId: string;
   /** the incoming song, shown from the crossover on */
   to: Track;
+  /** fade: equal-power crossfade; echo: decaying echo out on the outgoing deck */
+  type: Exclude<TransitionType, "cut">;
+  plan: TransitionPlan;
   /** the screen has switched to the incoming song (half way, where it becomes the louder one) */
   crossed?: boolean;
   startTs: number;
@@ -96,12 +110,19 @@ interface FadeState {
   /** performance.now() when playback paused mid-fade; null while playing.
       The blend freezes with playback — see the pause branch and driveFade. */
   pausedAt: number | null;
+  /** Echo out only: slice length, repeat count and the next repeat that rewinds. */
+  echo?: { sliceMs: number; repeats: number; nextRewind: number };
 }
 let fade: FadeState | null = null;
 let fadeTimer: number | null = null;
 /** arming window: resolve/start the next track this long before the fade point */
 const ARM_LEAD_MS = 4000;
 let armed: { toId: string } | null = null;
+/** Signature of the planned next transition last published to the view store. */
+let viewNextSig = "";
+
+/** The planner's pure blend function, kept exported for the engine tests. */
+export { planBlend };
 /** A blend whose incoming song failed. It isn't retried while the same song
  *  plays: that song plays out and the normal end path loads the next one. */
 let failedBlend: { fromId: string | null; toId: string } | null = null;
@@ -343,6 +364,8 @@ function analyse(track: Track): void {
         // A failed or dropped measurement isn't remembered: the fallback gain stays and the next play measures again.
         if (a?.lufs != null) setLoudness(track.id, a.lufs);
       }
+      // Edges, beats, tempo and key may have just landed for the current or next song.
+      refreshTransitionView();
       const edges = silenceEdges(track.id);
       const st = usePlayer.getState();
       if (!edges || st.queue[st.index]?.id !== track.id || loadedId !== track.id) return;
@@ -439,9 +462,8 @@ function refreshVolumes(): void {
     // Same clock driveFade uses: while paused the blend holds its frozen
     // point instead of drifting to the end of the curve.
     const clock = fade.pausedAt ?? performance.now();
-    const p = Math.min(1, Math.max(0, (clock - fade.startTs) / fade.durMs));
-    const theta = p * (Math.PI / 2);
-    applyElementVolumes(Math.cos(theta), Math.sin(theta));
+    const [outGain, inGain] = transitionGains(fade, clock);
+    applyElementVolumes(outGain, inGain);
   } else {
     applyElementVolumes(ppRampGain(), 0);
   }
@@ -702,47 +724,123 @@ function onTimeUpdate(): void {
 
 /* ============================ transitions ============================ */
 
-function fadeMsForNext(): number {
+/** Requested blend length in seconds, before per-pair overrides and Auto DJ choice. */
+function requestedFadeSec(): number {
   const s = playbackSettings();
+  if (inRoom()) return 0;
+  if (!s.smartFade && s.crossfadeSeconds <= 0) return 0;
   // Automix owns transitions, so it works out of the box: no crossfade
   // duration set means a sensible 6s blend rather than no transition at all.
-  const fallback = s.smartFade ? 6 : 0;
-  return Math.max(0, Math.round((s.crossfadeSeconds || fallback) * 1000));
+  return s.smartFade ? s.crossfadeSeconds || 6 : s.crossfadeSeconds;
 }
 
-/**
- * Where a blend starts on the outgoing song (`outAt`) and where the incoming
- * one joins (`inAt`), in each song's own media seconds. With `edges` the blend
- * ends where the outgoing song's sound ends and the incoming song enters at
- * its first sound. With `beats` (Automix) the start slides earlier by under
- * one beat so the incoming song's beat lands on an outgoing beat: the beat
- * nearest the blend's middle when the tempos are within 4%, else its first
- * sound.
- */
-export function planBlend(
-  out: TrackAnalysis | null,
-  outDuration: number,
-  inc: TrackAnalysis | null,
-  blendSec: number,
-  edges: boolean,
-  beats: boolean
-): { outAt: number; inAt: number } {
-  const inAt = edges ? (inc?.head ?? 0) : 0;
-  let outAt = outDuration - (edges ? (out?.tail ?? 0) : 0) - blendSec;
-  const outro = beats ? out?.outro : null;
-  const intro = beats ? inc?.intro : null;
-  if (outro && outro.bpm > 0) {
-    const beat = 60 / outro.bpm;
-    let lands = inAt;
-    if (intro && intro.bpm > 0 && Math.abs(intro.bpm - outro.bpm) / outro.bpm <= 0.04) {
-      const ib = 60 / intro.bpm;
-      lands = intro.at + Math.max(0, Math.round((inAt + blendSec / 2 - intro.at) / ib)) * ib;
+/** A song's duration for planning: the live deck when it is loaded, else the listed length. */
+function durationFor(track: Track): number {
+  if (elements) {
+    const st = usePlayer.getState();
+    if (loadedId === track.id && st.queue[st.index]?.id === track.id) {
+      const d = el().duration;
+      if (Number.isFinite(d) && d > 0) return d;
     }
-    // Where the outgoing song is when the incoming one reaches `lands`, off its beat grid by `slip`.
-    const slip = (((outAt + lands - inAt - outro.at) % beat) + beat) % beat;
-    outAt -= slip;
+    if (fade && fade.toId === track.id) {
+      const d = standbyEl().duration;
+      if (Number.isFinite(d) && d > 0) return d;
+    }
   }
-  return { outAt: Math.max(0, outAt), inAt };
+  return track.duration || 0;
+}
+
+/** The current plan for a pair under current settings, cached analysis and any per-pair override. */
+function computeTransitionPlan(from: Track, to: Track): TransitionPlan | null {
+  const s = playbackSettings();
+  if (inRoom() || (!s.smartFade && s.crossfadeSeconds <= 0)) return null;
+  const fromDuration = durationFor(from);
+  if (!(fromDuration > 0)) return null;
+  const override = useTransition.getState().overrides[transitionKey(from.id, to.id)] ?? null;
+  return planTransition({
+    fromId: from.id,
+    toId: to.id,
+    fromDuration,
+    toDuration: durationFor(to) || to.duration || 0,
+    from: peekAnalysis(from.id) as PlanAnalysis | null,
+    to: peekAnalysis(to.id) as PlanAnalysis | null,
+    fadeSec: requestedFadeSec(),
+    autoMix: s.smartFade,
+    edges: s.smartFade || s.skipSilence,
+    override,
+  });
+}
+
+/** The queue entry after the entry matching `currentId`, honoring repeat and the next-pass shuffle. */
+function nextTrackAfter(currentIndex: number, currentId: string): Track | null {
+  const st = usePlayer.getState();
+  let idx = currentIndex;
+  if (st.queue[idx]?.id !== currentId) idx = st.queue.findIndex((t, i) => i >= st.index && t.id === currentId);
+  if (idx < 0 || idx >= st.queue.length) return null;
+  return upNext({ queue: st.queue, index: idx, repeat: st.repeat, shuffle: st.shuffle });
+}
+
+function viewSig(v: TransitionViewPlan | null): string {
+  if (!v) return "";
+  const p = v.plan;
+  return [
+    v.from.id, v.to.id, p.type, p.fadeSec, p.outAt, p.inAt, p.auto, p.overridden, p.beatsAligned,
+    p.reason, p.bpmFrom ?? "", p.bpmTo ?? "", p.keyFrom?.camelot ?? "", p.keyTo?.camelot ?? "",
+    p.sliceSec ?? "", p.repeats ?? "", v.from.title, v.from.artist, v.from.thumb ?? "", v.to.title, v.to.artist, v.to.thumb ?? "",
+  ].join("\u0001");
+}
+
+/** Publish the upcoming transition (or the one after the running transition) to the view store. */
+function refreshTransitionView(): void {
+  if (!elements) return;
+  const st = usePlayer.getState();
+  let desired: TransitionViewPlan | null = null;
+  if (fade) {
+    const at = st.queue.findIndex((t, i) => i >= st.index && t.id === fade!.toId);
+    const after = nextTrackAfter(at >= 0 ? at : st.index, fade.toId);
+    if (after) {
+      const plan = computeTransitionPlan(fade.to, after);
+      if (plan) desired = { plan, from: fade.to, to: after };
+    }
+  } else {
+    const cur = st.queue[st.index] ?? null;
+    const following = upNext(st);
+    if (cur && following && following.id !== cur.id) {
+      const plan = computeTransitionPlan(cur, following);
+      if (plan) desired = { plan, from: cur, to: following };
+    }
+  }
+  const sig = viewSig(desired);
+  if (sig === viewNextSig) return;
+  viewNextSig = sig;
+  useTransition.getState()._setNext(desired);
+}
+
+/** Mirror a running transition's plan and clock anchors into the view store. */
+function publishActive(f: FadeState): void {
+  useTransition.getState()._setActive({
+    plan: f.plan,
+    from: f.from,
+    to: f.to,
+    startedAt: f.startTs,
+    durMs: f.durMs,
+    pausedAt: f.pausedAt,
+  });
+}
+
+/** Outgoing and incoming volume gains at `clock` (performance.now): equal power, or echo pulses. */
+function transitionGains(f: FadeState, clock: number): [number, number] {
+  const p = Math.min(1, Math.max(0, (clock - f.startTs) / f.durMs));
+  if (f.type === "echo" && f.echo) {
+    const elapsed = Math.max(0, clock - f.startTs);
+    const sliceMs = f.echo.sliceMs;
+    const k = Math.min(f.echo.repeats - 1, Math.floor(elapsed / sliceMs));
+    const within = Math.min(1, Math.max(0, (elapsed - k * sliceMs) / sliceMs));
+    const out = Math.pow(0.62, k) * (1 - 0.3 * within);
+    return [out, Math.sin(p * (Math.PI / 2))];
+  }
+  const theta = p * (Math.PI / 2);
+  return [Math.cos(theta), Math.sin(theta)];
 }
 
 /** Blends use the songs' real edges with Automix or Skip silence on. */
@@ -754,31 +852,35 @@ const blendEdges = (): boolean => {
 function maybeArmTransition(): void {
   if (fade || armed) return;
   if (useSleepTimer.getState().endOfSong) return; // the music stops when this song ends
-  const fadeMs = fadeMsForNext();
-  if (fadeMs < 500) return;
   const state = usePlayer.getState();
   const nextTrack = upNext(state);
-  if (!nextTrack) return;
+  const curTrack = state.queue[state.index];
+  if (!nextTrack || !curTrack || !state.playing) return;
   const a = el();
-  const duration = Number.isFinite(a.duration) ? a.duration : 0;
-  if (!duration || !state.playing) return;
-  // Up to the end of the song's sound when the blend uses its edges.
-  const tail = blendEdges() ? (peekAnalysis(state.queue[state.index].id)?.tail ?? 0) : 0;
-  const remainingMs = (duration - tail - a.currentTime) * 1000;
-  if (remainingMs > fadeMs + ARM_LEAD_MS || remainingMs <= 250) return;
+  const duration = Number.isFinite(a.duration) && a.duration > 0 ? a.duration : curTrack.duration || 0;
+  if (!duration) return;
+  const plan = computeTransitionPlan(curTrack, nextTrack);
+  // No transition configured, or Auto DJ chose a cut: the natural end path
+  // (or the skip silence tail) hands over.
+  if (!plan || plan.type === "cut" || plan.fadeSec <= 0) return;
+  const fadeMs = Math.round(plan.fadeSec * 1000);
+  // Distance to where the overlap starts (outAt accounts for silent tails and beats).
+  const msToOut = (plan.outAt - a.currentTime) * 1000;
+  if (msToOut > ARM_LEAD_MS || msToOut + fadeMs <= 250) return;
 
-  if (nextTrack.id === state.queue[state.index].id) return; // a second copy restarts from the top, never blends into itself
+  if (nextTrack.id === curTrack.id) return; // a second copy restarts from the top, never blends into itself
   if (failedBlend?.fromId !== loadedId) failedBlend = null;
   if (failedBlend?.toId === nextTrack.id) return;
   armed = { toId: nextTrack.id };
-  void beginFade(nextTrack, fadeMs);
+  void beginFade(nextTrack, plan);
 }
 
-async function beginFade(nextTrack: Track, fadeMs: number): Promise<void> {
+async function beginFade(nextTrack: Track, initialPlan: TransitionPlan): Promise<void> {
   const stand = standbyEl();
   const token = ++transitionToken;
   /** The arming this continuation belongs to is still the live one. */
   const stale = (): boolean => token !== transitionToken;
+  let plan = initialPlan;
   try {
     // Local files load through their own route; streams through the proxy.
     const local = !!nextTrack.localPath || nextTrack.id.startsWith("local:");
@@ -809,15 +911,19 @@ async function beginFade(nextTrack: Track, fadeMs: number): Promise<void> {
       armed = null;
       return;
     }
+    // Recompute once the incoming analysis is in: edges, beats, tempo and key may have landed.
+    const planned = usePlayer.getState();
+    const curTrack = planned.queue[planned.index];
+    if (curTrack) {
+      const fresh = computeTransitionPlan(curTrack, nextTrack);
+      if (!fresh || fresh.type === "cut" || fresh.fadeSec <= 0) {
+        armed = null;
+        return;
+      }
+      plan = fresh;
+    }
     const outgoing = el();
-    const plan = planBlend(
-      peekAnalysis(usePlayer.getState().queue[usePlayer.getState().index]?.id ?? ""),
-      Number.isFinite(outgoing.duration) ? outgoing.duration : 0,
-      peekAnalysis(nextTrack.id),
-      fadeMs / 1000,
-      edges,
-      playbackSettings().smartFade
-    );
+    const fadeMs = Math.round(plan.fadeSec * 1000);
     stand.src = url;
     stand.currentTime = plan.inAt;
     applySpeed();
@@ -851,14 +957,26 @@ async function beginFade(nextTrack: Track, fadeMs: number): Promise<void> {
       }
     }
     armed = null;
+    const fromTrack = s2.queue[s2.index];
+    const echo =
+      plan.type === "echo" && plan.sliceSec && plan.repeats
+        ? { sliceMs: Math.max(1, Math.round(plan.sliceSec * 1000)), repeats: plan.repeats, nextRewind: 1 }
+        : undefined;
     fade = {
-      fromId: s2.queue[s2.index].id,
+      fromId: fromTrack.id,
+      from: fromTrack,
       toId: nextTrack.id,
       to: nextTrack,
+      type: plan.type === "echo" ? "echo" : "fade",
+      plan,
       startTs: performance.now(),
       durMs: fadeMs,
       pausedAt: null,
+      echo,
     };
+    publishActive(fade);
+    // While the blend runs, the upcoming view shows the pair after it.
+    refreshTransitionView();
     // A refused or failed start drops the blend (see the standby error listener).
     stand.play().catch((err: unknown) => {
       if (isAbortError(err) || fade?.toId !== nextTrack.id) return;
@@ -866,7 +984,8 @@ async function beginFade(nextTrack: Track, fadeMs: number): Promise<void> {
       abortFade(false);
     });
     stopPpRamp();
-    applyElementVolumes(1, 0);
+    const [outGain, inGain] = transitionGains(fade, fade.startTs);
+    applyElementVolumes(outGain, inGain);
     driveFade();
   } catch {
     // Resolution failed — the natural end path handles playback.
@@ -874,7 +993,7 @@ async function beginFade(nextTrack: Track, fadeMs: number): Promise<void> {
   }
 }
 
-/** One 25ms tick of the equal-power ramp; finalizes the transition at the end. */
+/** One 25ms tick of the mix curve (equal-power fade or echo out); finalizes the transition at the end. */
 function driveFade(): void {
   if (fadeTimer != null) return;
   fadeTimer = window.setInterval(() => {
@@ -901,9 +1020,32 @@ function driveFade(): void {
     // force-resumed the next track after the user had paused.
     const clock = fade.pausedAt ?? performance.now();
     const p = Math.min(1, Math.max(0, (clock - fade.startTs) / fade.durMs));
-    const theta = p * (Math.PI / 2);
-    applyElementVolumes(Math.cos(theta), Math.sin(theta));
-    // The equal-power crossover: the incoming song is the louder one from here,
+    if (fade.type === "echo" && fade.echo) {
+      const elapsed = Math.max(0, clock - fade.startTs);
+      const k = Math.floor(elapsed / fade.echo.sliceMs);
+      // Each repeat after the first rewinds the outgoing deck to the start of
+      // its last slice and plays it again at a lower gain.
+      while (fade.echo.nextRewind <= k && fade.echo.nextRewind < fade.echo.repeats) {
+        fade.echo.nextRewind += 1;
+        try {
+          el().currentTime = fade.plan.outAt;
+        } catch {
+          /* ignore */
+        }
+      }
+      // The last slice ends just before the file does; if a stream still runs
+      // out early, rewind once more instead of promoting the incoming deck early.
+      if (fade.pausedAt == null && Number.isFinite(el().duration) && el().currentTime >= el().duration - 0.02) {
+        try {
+          el().currentTime = fade.plan.outAt;
+        } catch {
+          /* ignore */
+        }
+      }
+    }
+    const [outGain, inGain] = transitionGains(fade, clock);
+    applyElementVolumes(outGain, inGain);
+    // The crossover: the incoming song is the louder one from here,
     // so the cover and title move to it now rather than when the blend ends.
     if (p >= 0.5 && !fade.crossed) {
       fade.crossed = true;
@@ -944,6 +1086,7 @@ function completeTransition(
   fade = null;
   armed = null;
   stopFadeTimer();
+  useTransition.getState()._setActive(null);
   try {
     const state = usePlayer.getState();
     // The incoming track sits right after the outgoing one. An earlier copy of
@@ -1018,6 +1161,7 @@ function completeTransition(
   } finally {
     settling = false;
     transitionToken += 1;
+    refreshTransitionView();
   }
   // A deck promoted after it already ran out would stall the queue: its
   // `ended` fired while it was still the standby and nothing re-arms it. Hand
@@ -1034,17 +1178,20 @@ function abortFade(keepRoles: boolean): void {
   // Invalidate any arming still awaiting its start — its continuation must
   // not wake up and start a deck for a track the user already moved past.
   transitionToken += 1;
+  if (useTransition.getState().active) useTransition.getState()._setActive(null);
   if (usePlayer.getState().blendInto) usePlayer.setState({ blendInto: null });
-  if ((!f && !wasArmed) || !elements) return;
-  const oldStandby = standbyEl();
-  try {
-    oldStandby.pause();
-    oldStandby.removeAttribute("src");
-    oldStandby.load();
-  } catch {
-    /* ignore */
+  if ((f || wasArmed) && elements) {
+    const oldStandby = standbyEl();
+    try {
+      oldStandby.pause();
+      oldStandby.removeAttribute("src");
+      oldStandby.load();
+    } catch {
+      /* ignore */
+    }
+    if (!keepRoles) applyElementVolumes(1, 0);
   }
-  if (!keepRoles) applyElementVolumes(1, 0);
+  refreshTransitionView();
 }
 
 /* ============================ skip silence ============================ */
@@ -1210,8 +1357,10 @@ export function initAudioEngine(): void {
     });
     // A song listed without its length is analysed once its deck knows it (see analyse).
     e.addEventListener("durationchange", () => {
+      if (i !== mainIdx) return;
       const cur = usePlayer.getState().queue[usePlayer.getState().index];
-      if (i === mainIdx && cur && !cur.duration && loadedId === cur.id) analyse(cur);
+      refreshTransitionView();
+      if (cur && !cur.duration && loadedId === cur.id) analyse(cur);
     });
   }
 
@@ -1282,6 +1431,7 @@ export function initAudioEngine(): void {
         const f = fade;
         if (f && f.pausedAt != null) {
           fade = { ...f, startTs: f.startTs + (performance.now() - f.pausedAt), pausedAt: null };
+          publishActive(fade);
           const stand = standbyEl();
           if (stand.src) void stand.play().catch(() => undefined);
         }
@@ -1311,9 +1461,9 @@ export function initAudioEngine(): void {
           // finalizeFade force-resumed the next track over the pause.
           f.pausedAt = performance.now();
           standbyEl().pause();
-          const t = Math.min(1, Math.max(0, (f.pausedAt - f.startTs) / f.durMs));
-          const theta = t * (Math.PI / 2);
-          applyElementVolumes(Math.cos(theta), Math.sin(theta));
+          publishActive(f);
+          const [outGain, inGain] = transitionGains(f, f.pausedAt);
+          applyElementVolumes(outGain, inGain);
         } else {
           // Spotify-style pause: glide to silence first; the ramp tick pauses
           // the element once it bottoms out (~PP_RAMP_MS later).
@@ -1335,6 +1485,15 @@ export function initAudioEngine(): void {
       const edges = silenceEdges(cur?.id);
       if (edges && edges.tail > 0.05 && state.playing) armSilenceTail(edges.tail);
     }
+
+    if (
+      state.queue !== prev.queue ||
+      state.index !== prev.index ||
+      state.repeat !== prev.repeat ||
+      state.shuffle !== prev.shuffle
+    ) {
+      refreshTransitionView();
+    }
   });
 
   // Playback speed lives in settings — re-apply whenever they change.
@@ -1344,6 +1503,7 @@ export function initAudioEngine(): void {
     if (!s.view.state === !prev.view.state) return;
     applySpeed();
     if (s.view.state && (fade || armed)) abortFade(false);
+    else refreshTransitionView();
   });
   // Same for the chosen output device.
   useSettings.subscribe(() => applySink());
@@ -1357,6 +1517,20 @@ export function initAudioEngine(): void {
       glides.clear();
       refreshVolumes();
     }
+  });
+  // Transition settings change whether and how the next transition is planned.
+  useSettings.subscribe((st, prev) => {
+    if (st.smartFade === prev.smartFade && st.crossfadeSeconds === prev.crossfadeSeconds && st.skipSilence === prev.skipSilence) return;
+    if (armed && !fade && !st.smartFade && st.crossfadeSeconds <= 0) abortFade(false);
+    else refreshTransitionView();
+    if (st.smartFade || st.crossfadeSeconds > 0) prefetchLoudness(upNext(usePlayer.getState()));
+  });
+  // Per-pair user overrides change the next planned transition, and re-plan an armed one.
+  useTransition.subscribe((s, prev) => {
+    if (s.overrides === prev.overrides) return;
+    if (armed && !fade) abortFade(false);
+    else refreshTransitionView();
+    if (!fade && !armed) maybeArmTransition();
   });
   // The sleep timer's closing fade.
   useSleepTimer.subscribe((s, prev) => {
@@ -1434,6 +1608,7 @@ async function loadTrack(track: Track | null, autoplay: boolean): Promise<void> 
     el().load();
     usePlayer.setState({ position: 0, duration: 0, buffered: 0, buffering: false, error: null });
     updateMediaSession(null);
+    refreshTransitionView();
     return;
   }
   loadedId = null;
@@ -1457,6 +1632,7 @@ async function loadTrack(track: Track | null, autoplay: boolean): Promise<void> 
   // current track's resolution goes first.
   const st = usePlayer.getState();
   if (st.queue[st.index]?.id === track.id) prefetchLoudness(upNext(st));
+  refreshTransitionView();
 }
 
 /** Bumped by every load. A load whose source resolves after a newer one began leaves the deck to it:

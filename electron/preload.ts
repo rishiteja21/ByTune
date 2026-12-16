@@ -8,6 +8,7 @@ import type { LocalTrack } from "./local-library";
 import type { UpdateState } from "./updater";
 import { version as appVersion } from "../package.json";
 import type { WindowActivity } from "../src/lib/windowActivity";
+import type { DownloadFormat, Mp3Quality } from "../src/lib/download-format";
 
 // The PiP window loads this same preload but its scope requests are rejected
 // by design (main-window-only handler) — an eager invoke there would leave an
@@ -305,10 +306,19 @@ const api = {
   openPath: (p: string) => ipcRenderer.invoke("app:openPath", p),
 
   // Downloads
-  startDownload: (track: Track, dir?: string, quality?: string, exportCompat?: boolean) => ipcRenderer.invoke("download:start", track, dir, quality, exportCompat),
+  startDownload: (track: Track, dir?: string, quality?: string, exportCompat?: boolean, format?: DownloadFormat, mp3Quality?: Mp3Quality) =>
+    ipcRenderer.invoke("download:start", track, dir, quality, exportCompat, format, mp3Quality),
   cancelDownload: (id: string) => ipcRenderer.invoke("download:cancel", id),
   downloadQueue: () => ipcRenderer.invoke("download:queue"),
-  onDownloadEvent: (cb: (e: { type: string; id: string; downloaded?: number; total?: number; path?: string; reason?: string }) => void): (() => void) => {
+  onDownloadEvent: (cb: (e: {
+    type: string;
+    id: string;
+    downloaded?: number;
+    total?: number;
+    path?: string;
+    reason?: string;
+    stage?: "downloading" | "converting";
+  }) => void): (() => void) => {
     const listener = (_e: unknown, ev: { type: string; id: string }): void => cb(ev);
     ipcRenderer.on("download:event", listener as never);
     return () => ipcRenderer.removeListener("download:event", listener as never);

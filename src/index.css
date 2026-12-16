@@ -4217,6 +4217,27 @@ html.reduce-motion .ob-way-go {
   width: min(43.7vh, 36.8vw, 552px);
   transition: width 900ms cubic-bezier(0.45, 0, 0.2, 1);
 }
+/* Transition view in the left column: the artwork gives up some height so the
+   card (and, while one runs, the next editable preview) fits 16:9 laptops.
+   Dual means a transition is running and the following one is already planned. */
+.fs-has-transition .fs-art {
+  width: min(24vh, 26vw, 360px);
+}
+.fs-has-transition .fs-meta {
+  margin-top: 14px;
+}
+.fs-has-transition .fs-like {
+  margin-top: 10px;
+}
+.fs-idle .fs-has-transition .fs-art {
+  width: min(28vh, 30vw, 400px);
+}
+.fs-transition-dual .fs-art {
+  width: min(20vh, 24vw, 320px);
+}
+.fs-idle .fs-transition-dual .fs-art {
+  width: min(23vh, 26vw, 360px);
+}
 /* Moving, the lyric lines get a layer of their own, so the per-frame shift
    is a layer offset rather than a repaint of every blurred line. */
 .fs-moving .lyrics-lines {

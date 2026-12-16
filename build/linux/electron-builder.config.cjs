@@ -40,6 +40,8 @@ const AUDIO_TYPES = [
 const MIME_TYPES = [...AUDIO_TYPES, ...build.protocols.flatMap((p) => p.schemes).map((scheme) => `x-scheme-handler/${scheme}`)];
 
 module.exports = {
+  // Copy the bundled MP3 encoder for the target architecture into resources/ffmpeg.
+  afterPack: require("node:path").resolve(__dirname, "../../scripts/after-pack.cjs"),
   appId: build.appId,
   productName: build.productName,
   directories: build.directories,

@@ -7,8 +7,8 @@ Statuses: **IMPLEMENTED** (works end-to-end) · **PARTIAL** (some of the surface
 | Feature | Status | Notes |
 |---|---|---|
 | YT Music playback | IMPLEMENTED | pre-existing; youtubei.js + PO token + local stream proxy |
-| Crossfade | IMPLEMENTED | dual-element equal-power blend (`src/lib/audio.ts`), 0–12s setting, armed 4s early |
-| Automix (smart fade) | PARTIAL | real: both songs analysed once (`src/lib/analysis.ts`: silent edges, first onset, BS.1770 loudness, intro/outro beat grids); the blend runs from the outgoing song's last sound into the incoming song's first and slides under one beat so beats land together when tempos are within 4% (`planBlend`, `src/lib/audio.ts`); no tempo stretch. No vocal mask / bass-filter FX / WSOLA — BLOCKED (needs native DSP), never faked |
+| Crossfade | IMPLEMENTED | dual-element equal-power blend (`src/lib/audio.ts`), 0 to 12s setting, armed 4s early; transition view shows live curves, playhead and editable overlap handles (`src/components/TransitionView.tsx`) |
+| Automix (smart fade) | IMPLEMENTED (parts 1 and 2) | both songs analysed once (`src/lib/analysis.ts`: silent edges, first onset, BS.1770 loudness, intro/outro beat grids, musical key via `src/lib/musical-key.ts`); rule-based planner (`src/lib/transition-plan.ts`) picks fade, cut or echo out from tempo and key matching, align beats within 4% and shows the planned next transition ahead of time in the player bar and Now Playing; user overrides for type and length live in memory (`src/stores/transition.ts`); no tempo stretch. No vocal mask / bass-filter FX / WSOLA, BLOCKED (needs native DSP), never faked. AI DJ (issue #22 part 3) is not built |
 | Playback speed | IMPLEMENTED | 0.5–2×, pitch-preserving, persisted, wired to both elements |
 | Skip silence | IMPLEMENTED | opt-in; decoded edge scan (−42dBFS), head seek + tail skip |
 | Shuffle / Repeat / persistence | IMPLEMENTED | pre-existing |
@@ -35,6 +35,9 @@ Statuses: **IMPLEMENTED** (works end-to-end) · **PARTIAL** (some of the surface
 | Feature | Status |
 |---|---|
 | Tempo detection (BPM + beat grid) | IMPLEMENTED (lightweight, browser-side) |
+| Key detection (chroma + Camelot) | IMPLEMENTED (`src/lib/musical-key.ts`: Krumhansl-Kessler profiles, 48 chroma frames, confidence and sparsity rejection, Camelot compatibility) |
+| Transition planning and overrides | IMPLEMENTED (`src/lib/transition-plan.ts`: mix points from edges and beats, fade/cut/echo out rules, tempo and key match, per-pair overrides in `src/stores/transition.ts`, in-memory only) |
+| AI DJ / BYOK providers / commentary | NOT IMPLEMENTED (issue #22 part 3 explicitly excluded; no AI code, settings, keys or dependencies) |
 | Vocal analysis / phrase detection | BLOCKED — open-unmix-class DSP; explicitly excluded rather than faked |
 | Tempo stretching / beat matching | BLOCKED — same |
 | Efficient/Balanced/Performance modes | N/A (single-threaded worker-equivalent; nothing to tune yet) |
@@ -63,9 +66,11 @@ Statuses: **IMPLEMENTED** (works end-to-end) · **PARTIAL** (some of the surface
 | Feature | Status |
 |---|---|
 | Queue, concurrency (2), cancel, retry | IMPLEMENTED (`electron/downloads.ts`) |
-| Progress + lifecycle events | IMPLEMENTED (`download:event` channel) |
-| Metadata + cover embedding | BLOCKED — needs a tagger dependency (mp4/flac writers); not faked |
-| Download quality | IMPLEMENTED (ceiling passed to the resolver) |
+| Progress + lifecycle events | IMPLEMENTED (`download:event` channel; separate Downloading and Converting stages for MP3, fallback event keeps the original M4A) |
+| Download format and per-download choice | IMPLEMENTED: M4A (default) or MP3; Download format and MP3 bitrate settings (`downloadFormat`, `mp3Quality`), plus right-click Download as submenu; retry keeps the choice |
+| MP3 downloads | IMPLEMENTED: bundled FFmpeg (libmp3lame) child process in the main process, CBR 128/192/256/320 kbps and VBR V0/V2, ID3v2.3 tags plus cover art written by ByTune (`electron/mp3-encode.ts`, `electron/encoder.ts`, `electron/id3-tags.ts`, `scripts/fetch-encoder.mjs`) |
+| Metadata + cover embedding | IMPLEMENTED for M4A downloads (`electron/m4a-tags.ts`) and MP3 downloads (`electron/id3-tags.ts`: title, artist, album, track number, year, cover art) |
+| Download quality | IMPLEMENTED (ceiling passed to the resolver; MP3 output is lossy and its bitrate is chosen separately, explained in Settings) |
 | Offline playback of saved files | PARTIAL — files land in your download folder; the app doesn't play them back from disk yet |
 | Cache management | N/A — ByTune streams via browser buffering; the fake "cache limit" slider was removed |
 
@@ -130,6 +135,8 @@ CSP meta (script/style/img/media/connect allowlists), `sandbox: true` on the Bro
 
 ## Known limitations (honest)
 - Lossless/Hi-Res: YouTube Music cannot provide it, and ByTune has no other source.
-- Automix does beat-aligned crossfades; it does not do vocal analysis, bass/filter transitions or tempo stretch (marked BLOCKED, not faked).
-- Download metadata embedding awaits a tagger dependency.
+- Automix does beat-aligned crossfades and rule-based fades, cuts and echo outs; it does not do vocal analysis, bass/filter transitions or tempo stretch (marked BLOCKED, not faked).
+- Auto DJ (issue #22 parts 1 and 2) uses rule-based transitions (fade, cut, echo out) and tempo/key matching; the AI DJ part 3 is not built and there is no AI code, settings or key handling.
+- MP3 downloads need the bundled encoder, fetched at build time with `npm run encoder:fetch` (or `scripts/fetch-encoder.mjs <target>`); development checkouts without it still download M4A and fall back to M4A on MP3 requests, and live encoder tests skip.
+- Converting existing M4A downloads to MP3 is not built; MP3 conversion happens during a download.
 - Lyrics sources can't be switched off or reordered yet. Every source is asked at once and answers are taken in the default priority order: lrc.red, BiniLyrics, BetterLyrics, Portato, PaxSenix, LyricsPlus, Unison, then the video's own captions and YouTube Music's lyrics tab, then KuGou, LRCLIB and Musixmatch, with Genius's plain text last. Word- or syllable-synced lyrics come first, followed by line-synced lyrics and plain text. Provider order breaks ties within each timing tier.
