@@ -5,11 +5,11 @@
  * the playlist's own numbered track rows.
  */
 import { useEffect, useState } from "react";
-import { MoreHorizontal, Play, Shuffle } from "lucide-react";
+import { MoreHorizontal, Play, RotateCcw, Shuffle } from "lucide-react";
 import { Artwork, EqBars, ErrorState, ExplicitBadge, HeroSkeleton, ListSkeleton } from "../components/primitives";
 import { HERO_PILL, HERO_ROUND, PlaylistHero } from "../components/PlaylistHero";
 import { trackMenuItems } from "../lib/trackActions";
-import { downloadAll } from "../lib/downloads";
+import { allTracksDownloaded, downloadAll } from "../lib/downloads";
 import { copyLink, youtubePlaylistLink } from "../lib/playlistShare";
 import { useDrag } from "../lib/dnd";
 import { fmtTime, shortTitle } from "../lib/format";
@@ -172,7 +172,9 @@ export function RemotePlaylistView({ playlistId }: { playlistId: string }) {
                   toast("Playlist added to queue");
                 },
               },
-              { label: "Download all", action: () => downloadAll(tracks, "this playlist", page.title) },
+              allTracksDownloaded(tracks)
+                ? { label: "Redownload", icon: RotateCcw, action: () => downloadAll(tracks, "this playlist", page.title, { again: true }) }
+                : { label: "Download all", action: () => downloadAll(tracks, "this playlist", page.title) },
               { label: "Copy link", action: () => copyLink(youtubePlaylistLink(playlistId)) },
             ])
           }

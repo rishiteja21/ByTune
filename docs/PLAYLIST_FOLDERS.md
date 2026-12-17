@@ -10,15 +10,19 @@ before. It works together with M4A downloads and the native MP3 downloads from i
   `Playlist folders`. The value is stored locally with the other settings as
   `downloadPlaylistFolders` (boolean, default `false`).
 - **One folder per playlist**: when the setting is on, `Download all` from a playlist saves its
-  files into `<Download folder>/<Playlist name>/`. The base folder is resolved as before: a
-  custom Download folder, the default OS Downloads folder / ByTune, or `Music/ByTune` when
-  `Export compatible downloads` is on.
+  files into `<chosen Download folder>/<Playlist name>/`. The chosen folder is the one shown
+  in `Settings > Library > Downloads > Download folder`: a custom folder picked by the user,
+  or the default OS Downloads folder / ByTune when no custom folder is set. When
+  `Export compatible downloads` is on, the primary files still go into the chosen Download
+  folder and a copy is also saved into `Music/ByTune` (inside the same playlist folder when
+  the setting is on). See [PLAYLIST_FIXES.md](PLAYLIST_FIXES.md) for the issue #50 path fix.
 - **Playlist contexts**: local playlists, remote YouTube Music playlist pages, imported or
   matched playlist pages, and the playlist card right-click menu pass the playlist name.
 - **Both formats**: M4A and MP3 downloads follow the setting. An MP3 download that falls back
   to M4A keeps the same playlist folder.
 - **Same file names**: `Artist - Title.ext` with the existing collision suffix, so a second
   copy inside the folder becomes `Artist - Title (1).ext` (or the matching MP3 name).
+  Redownloading a playlist also keeps existing files and adds numbered copies.
 - **Flat by default**: single track downloads and album downloads stay in the base download
   folder. With the setting off, every download behaves as it did before.
 - **Retries keep the context**: retrying a failed row keeps the playlist folder context when
@@ -62,9 +66,11 @@ Examples:
    control characters, bounds it to 500 characters, and passes it to `enqueueDownload`. No new
    IPC channel was added.
 3. Main: `enqueueDownload` in `electron/downloads.ts` checks the type and cleans the name with
-   `sanitizePlaylistFolderName`. `runDownload` resolves the base folder as before and, when a
-   playlist folder is present, calls `ensurePlaylistFolder(baseDir, name)` to get the target
-   directory.
+   `sanitizePlaylistFolderName`. `runDownload` resolves the base folder from the chosen
+   Download folder and, when a playlist folder is present, calls
+   `ensurePlaylistFolder(baseDir, name)` to get the target directory. With
+   `Export compatible downloads` on, the finished file is also copied into the Music export
+   folder, using the same playlist folder name there.
 4. Everything after that uses the playlist folder: `.bytune-<id>.part` and `.tmp.mp3` temp
    files, `claimName` collision naming, M4A tags, MP3 encoding and ID3 tags, the M4A fallback,
    and cleanup on cancel or quit.
@@ -147,3 +153,6 @@ Manual checks for a reviewer:
 7. Fail a download, then retry it. Confirm it still goes into the playlist folder while the
    setting is on and keeps its format and bitrate.
 8. Download a single track and an album. Confirm both stay flat.
+
+For the chosen folder fix, Clear all and Redownload from issue #50, see
+[PLAYLIST_FIXES.md](PLAYLIST_FIXES.md).

@@ -5,7 +5,7 @@
  * cover as the pointer passes, and a saved song plays on click.
  */
 import type { CSSProperties } from "react";
-import { AlertCircle, Check, Clock3, Download, FolderOpen, Play, RotateCcw, Shuffle, X } from "lucide-react";
+import { AlertCircle, Check, Clock3, Download, FolderOpen, Play, RotateCcw, Shuffle, Trash2, X } from "lucide-react";
 import { downloadMenuItems } from "../lib/trackActions";
 import { useDrag } from "../lib/dnd";
 import { useLibrary, type DownloadItem } from "../stores/library";
@@ -19,7 +19,7 @@ import { upgradeArtwork } from "../lib/artwork";
 import { Artwork, EmptyState, IconBtn } from "../components/primitives";
 import { FitText } from "../components/FitText";
 import { CollectionHero, HERO_PLAY } from "../components/CollectionHero";
-import { HERO_ROUND } from "../components/PlaylistHero";
+import { HERO_PILL, HERO_ROUND } from "../components/PlaylistHero";
 import { PlayingLight, useRowLight } from "../components/RowLight";
 import type { Track } from "../types";
 
@@ -192,6 +192,20 @@ export function DownloadsView() {
     }
   };
 
+  const confirmClearAll = (): void => {
+    useUI.getState().openDialog({
+      title: "Clear all downloads?",
+      body: "This clears the list of downloads. Files already saved on your computer stay on disk. Unfinished downloads stop and their temporary files are removed.",
+      confirmLabel: "Clear all",
+      danger: true,
+      onConfirm: () => {
+        const ids = Object.keys(useLibrary.getState().downloads);
+        for (const id of ids) cancelDownload(id);
+        useLibrary.getState().clearDownloads();
+      },
+    });
+  };
+
   return (
     <div className="pb-14">
       <CollectionHero
@@ -224,6 +238,12 @@ export function DownloadsView() {
         <button type="button" className={HERO_ROUND} aria-label="Open the downloads folder" title="Open folder" onClick={openFolder}>
           <FolderOpen className="w-5 h-5" />
         </button>
+        {items.length > 0 && (
+          <button type="button" className={HERO_PILL} aria-label="Clear all downloads" title="Clear all downloads" onClick={confirmClearAll}>
+            <Trash2 className="w-4 h-4" />
+            Clear all
+          </button>
+        )}
       </CollectionHero>
 
       {items.length === 0 ? (

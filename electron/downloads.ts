@@ -447,14 +447,52 @@ async function runDownload(
   controllers.set(track.id, ctrl);
   let part = "";
   let tmpOut = "";
+  let tmpExport = "";
   const checkCancelled = (): void => { if (ctrl.signal.aborted) throw new Error("cancelled"); };
   try {
-    const baseDir = exportCompat ? exportDownloadDir() : dirOverride && dirOverride.trim() ? dirOverride : await defaultDownloadDir();
+    // The chosen download folder always holds the primary file (and the playlist folder).
+    // Export compatible downloads only adds a copy in the Music library afterwards.
+    const baseDir = dirOverride && dirOverride.trim() ? dirOverride : await defaultDownloadDir();
     checkCancelled();
     const dir = playlistFolder === undefined ? baseDir : await ensurePlaylistFolder(baseDir, playlistFolder);
     checkCancelled();
     await fs.promises.mkdir(dir, { recursive: true });
     checkCancelled();
+
+    const copyToExport = async (source: string): Promise<void> => {
+      if (!exportCompat) return;
+      checkCancelled();
+      try {
+        const exportBase = exportDownloadDir();
+        const exportDir = playlistFolder === undefined ? exportBase : await ensurePlaylistFolder(exportBase, playlistFolder);
+        await fs.promises.mkdir(exportDir, { recursive: true });
+        checkCancelled();
+        if (path.resolve(exportDir) === path.resolve(dir)) return;
+        tmpExport = path.join(exportDir, `.bytune-export-${track.id}.part`);
+        partials.add(tmpExport);
+        await fs.promises.copyFile(source, tmpExport);
+        checkCancelled();
+        const exportDest = claimName(exportDir, path.basename(source));
+        try {
+          await fs.promises.rename(tmpExport, exportDest);
+        } catch (err) {
+          await fs.promises.rm(exportDest, { force: true }).catch(() => undefined);
+          throw err;
+        }
+        partials.delete(tmpExport);
+        tmpExport = "";
+      } catch (err) {
+        checkCancelled();
+        // The primary file is already saved; a failed export copy must not fail the download.
+        console.warn(`[bytune] download ${track.id}: Music/ByTune copy failed:`, err instanceof Error ? err.message : err);
+        if (tmpExport) {
+          const file = tmpExport;
+          tmpExport = "";
+          partials.delete(file);
+          await fs.promises.rm(file, { force: true }).catch(() => undefined);
+        }
+      }
+    };
 
     // Downloads ask for an mp4/AAC rendition (the most portable container);
     // the resolver still falls back to the best available if a track has none,
@@ -518,6 +556,7 @@ async function runDownload(
       tmpOut = path.join(dir, `.bytune-${track.id}.tmp.mp3`);
       partials.add(tmpOut);
       let converted = false;
+      let mp3Dest = "";
       let failure = "";
       try {
         const encoder = findEncoder({
@@ -574,8 +613,7 @@ async function runDownload(
         partials.delete(part);
         await fs.promises.rm(part, { force: true }).catch(() => undefined);
         part = "";
-        state.delete(track.id);
-        emit({ type: "done", id: track.id, path: dest });
+        mp3Dest = dest;
         converted = true;
       } catch (err) {
         checkCancelled();
@@ -585,13 +623,19 @@ async function runDownload(
         partials.delete(tmpOut);
         tmpOut = "";
       }
-      if (converted) return;
+      if (converted) {
+        await copyToExport(mp3Dest);
+        state.delete(track.id);
+        emit({ type: "done", id: track.id, path: mp3Dest });
+        return;
+      }
 
       // Conversion failed: keep the downloaded original, tagged as M4A (or in its own
       // container when the resolver had no mp4 rendition), so the song is never lost.
       const fallbackDest = await saveOriginalDownload(dir, track, part, ext, cover);
       partials.delete(part);
       part = "";
+      await copyToExport(fallbackDest);
       state.delete(track.id);
       emit({ type: "fallback", id: track.id, path: fallbackDest, reason: failure || "MP3 conversion failed" });
       return;
@@ -616,13 +660,14 @@ async function runDownload(
     }
     partials.delete(part);
     part = "";
+    await copyToExport(dest);
     // A completed audio file belongs to the user now.
     state.delete(track.id);
     emit({ type: "done", id: track.id, path: dest });
   } catch (err) {
     // Remove the partial file so no broken audio is left behind. Finished
     // files are never touched.
-    for (const file of [part, tmpOut]) {
+    for (const file of [part, tmpOut, tmpExport]) {
       if (!file) continue;
       partials.delete(file);
       await fs.promises.rm(file, { force: true }).catch(() => undefined);

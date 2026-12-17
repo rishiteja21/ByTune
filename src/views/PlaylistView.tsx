@@ -7,7 +7,7 @@
 import { useEffect, useRef, useState } from "react";
 import {
   ArrowDown, ArrowDownUp, ArrowUp, Disc3, Download, FileDown, HardDrive, Heart, Image as ImageIcon, ImageOff, ImagePlus,
-  ListMusic, ListPlus, Loader2, MoreHorizontal, Play, SearchX, Shuffle, X,
+  ListMusic, ListPlus, Loader2, MoreHorizontal, Play, RotateCcw, SearchX, Shuffle, X,
 } from "lucide-react";
 import { requireBridge } from "../lib/bridge";
 import { pickSquareImage } from "../lib/imagePick";
@@ -17,7 +17,7 @@ import { upgradeArtwork } from "../lib/artwork";
 const COVER_PX = 320;
 import { deletionKey } from "../lib/deletion-sync";
 import { SORT_DIRECTIONS, SORT_LABELS, activeSort, sortPlaylist, startsDescending, type PlaylistSortKey } from "../lib/playlistSort";
-import { downloadAll } from "../lib/downloads";
+import { allTracksDownloaded, downloadAll } from "../lib/downloads";
 import { exportPlaylist } from "../lib/playlistShare";
 import { DownloadBadge } from "../components/TrackList";
 import { CollectionHero, HERO_PLAY } from "../components/CollectionHero";
@@ -116,6 +116,7 @@ export function PlaylistView({ playlistId }: { playlistId: string }) {
 
   const openHeaderMenu = (x: number, y: number): void => {
     const [renameItem, deleteItem] = playlistHeaderItems(playlist);
+    const downloaded = allTracksDownloaded(tracks);
     openContextMenu(x, y, [
       {
         label: "Add all to queue",
@@ -125,7 +126,9 @@ export function PlaylistView({ playlistId }: { playlistId: string }) {
           toast("Playlist added to queue");
         },
       },
-      { label: "Download all", icon: Download, action: () => downloadAll(tracks, `"${playlist.name}"`, playlist.name) },
+      downloaded
+        ? { label: "Redownload", icon: RotateCcw, action: () => downloadAll(tracks, `"${playlist.name}"`, playlist.name, { again: true }) }
+        : { label: "Download all", icon: Download, action: () => downloadAll(tracks, `"${playlist.name}"`, playlist.name) },
       { label: "Export playlist", icon: FileDown, action: () => void exportPlaylist(playlist.name, tracks) },
       {
         label: "Change cover",

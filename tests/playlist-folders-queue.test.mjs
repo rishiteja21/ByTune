@@ -51,7 +51,7 @@ async function loadDownloads() {
             if (a.path === "electron") {
               return {
                 contents:
-                  "module.exports = { app: { get isPackaged() { return globalThis.__bytuneTest?.isPackaged === true; }, getAppPath: () => globalThis.__bytuneTest?.appPath ?? '', getPath: () => globalThis.__bytuneTest?.tmpDir ?? '' } };",
+                  "module.exports = { app: { get isPackaged() { return globalThis.__bytuneTest?.isPackaged === true; }, getAppPath: () => globalThis.__bytuneTest?.appPath ?? '', getPath: (name) => { const t = globalThis.__bytuneTest; if (!t) return ''; if (name === 'music') return t.musicDir ?? t.tmpDir ?? ''; if (name === 'downloads') return t.downloadsDir ?? t.tmpDir ?? ''; return t.tmpDir ?? ''; } } };",
                 loader: "js",
               };
             }
@@ -291,6 +291,130 @@ test("MP3 conversion failure keeps the tagged M4A inside the playlist folder", a
   }
 });
 
+test("export compatible downloads keep the chosen download folder and add a Music/ByTune copy", async () => {
+  const downloads = await loadDownloads();
+  const dir = mkdtempSync(path.join(tmpdir(), "bytune-pf-export-"));
+  const restoreFetch = installFetch();
+  const musicDir = path.join(dir, "music-root");
+  const downloadsDir = path.join(dir, "downloads-root");
+  const chosen = path.join(dir, "chosen-downloads");
+  mkdirSync(chosen, { recursive: true });
+  globalThis.__bytuneTest = {
+    isPackaged: false,
+    appPath: ROOT,
+    tmpDir: dir,
+    musicDir,
+    downloadsDir,
+    resolveStream: async () => ({ url: "https://gv.invalid/export", mime: "audio/mp4", lufs: null, itag: 140, clen: FIXTURE.length }),
+  };
+  const exportBase = path.join(musicDir, "ByTune");
+  try {
+    const m4a = { id: "pfExportM4a", title: "Export M4A", artist: "Test Artist", album: "Trip", duration: 1.5, thumb: "" };
+    const e1 = await waitForTerminal(downloads, m4a.id, () =>
+      downloads.enqueueDownload(m4a, chosen, undefined, true, "m4a", "192", "Road Trip: 2026.")
+    );
+    assert.equal(e1.at(-1).type, "done");
+    const primaryFolder = path.join(chosen, "Road Trip 2026");
+    const exportFolder = path.join(exportBase, "Road Trip 2026");
+    assert.equal(e1.at(-1).path, path.join(primaryFolder, "Test Artist - Export M4A.m4a"), "primary stays in the chosen playlist folder");
+    assert.deepEqual(readdirSync(chosen), ["Road Trip 2026"], "playlist folder is created in the chosen folder");
+    const primaryMeta = await parseFile(e1.at(-1).path);
+    assert.equal(primaryMeta.common.title, "Export M4A");
+    assert.equal(existsSync(path.join(exportFolder, "Test Artist - Export M4A.m4a")), true, "copy saved in the Music/ByTune playlist folder");
+    assert.deepEqual(readdirSync(exportFolder), ["Test Artist - Export M4A.m4a"], "no temp files left in the export folder");
+    const exportMeta = await parseFile(path.join(exportFolder, "Test Artist - Export M4A.m4a"));
+    assert.equal(exportMeta.common.album, "Trip");
+
+    const again = { ...m4a, id: "pfExportM4aTwo" };
+    const e2 = await waitForTerminal(downloads, again.id, () =>
+      downloads.enqueueDownload(again, chosen, undefined, true, "m4a", "192", "Road Trip: 2026.")
+    );
+    assert.equal(e2.at(-1).path, path.join(primaryFolder, "Test Artist - Export M4A (1).m4a"));
+    assert.deepEqual(readdirSync(primaryFolder).sort(), ["Test Artist - Export M4A (1).m4a", "Test Artist - Export M4A.m4a"]);
+    assert.deepEqual(readdirSync(exportFolder).sort(), ["Test Artist - Export M4A (1).m4a", "Test Artist - Export M4A.m4a"]);
+
+    const single = { id: "pfExportFlat", title: "Flat Export", artist: "Test Artist", duration: 1.5, thumb: "" };
+    const e3 = await waitForTerminal(downloads, single.id, () =>
+      downloads.enqueueDownload(single, chosen, undefined, true, "m4a", "192")
+    );
+    assert.equal(e3.at(-1).path, path.join(chosen, "Test Artist - Flat Export.m4a"));
+    assert.equal(existsSync(path.join(chosen, "Test Artist - Flat Export.m4a")), true);
+    assert.equal(existsSync(path.join(exportBase, "Test Artist - Flat Export.m4a")), true, "single export copy is flat");
+
+    const off = { id: "pfExportOff", title: "No Export", artist: "Test Artist", duration: 1.5, thumb: "" };
+    const e4 = await waitForTerminal(downloads, off.id, () =>
+      downloads.enqueueDownload(off, chosen, undefined, false, "m4a", "192", "No Copy")
+    );
+    assert.equal(e4.at(-1).path, path.join(chosen, "No Copy", "Test Artist - No Export.m4a"));
+    assert.equal(existsSync(path.join(exportBase, "No Copy", "Test Artist - No Export.m4a")), false);
+
+    const dflt = { id: "pfExportDefault", title: "Default Folder", artist: "Test Artist", duration: 1.5, thumb: "" };
+    const e5 = await waitForTerminal(downloads, dflt.id, () =>
+      downloads.enqueueDownload(dflt, undefined, undefined, true, "m4a", "192", "Default Mix")
+    );
+    assert.equal(
+      e5.at(-1).path,
+      path.join(downloadsDir, "ByTune", "Default Mix", "Test Artist - Default Folder.m4a"),
+      "without a custom folder the primary file uses the default downloads folder"
+    );
+    assert.equal(existsSync(path.join(exportBase, "Default Mix", "Test Artist - Default Folder.m4a")), true);
+
+    const same = { id: "pfExportSame", title: "Same Folder", artist: "Test Artist", duration: 1.5, thumb: "" };
+    const e6 = await waitForTerminal(downloads, same.id, () =>
+      downloads.enqueueDownload(same, exportBase, undefined, true, "m4a", "192", "Same Mix")
+    );
+    assert.equal(e6.at(-1).path, path.join(exportBase, "Same Mix", "Test Artist - Same Folder.m4a"));
+    assert.deepEqual(readdirSync(path.join(exportBase, "Same Mix")), ["Test Artist - Same Folder.m4a"], "no duplicate copy when chosen folder is the export folder");
+    assert.equal(downloads.queueSnapshot().length, 0);
+  } finally {
+    delete globalThis.__bytuneTest;
+    restoreFetch();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("MP3 fallback with export compatible downloads keeps the playlist folder in both folders", async () => {
+  const downloads = await loadDownloads();
+  const dir = mkdtempSync(path.join(tmpdir(), "bytune-pf-export-fallback-"));
+  const restoreFetch = installFetch();
+  const resources = path.join(dir, "resources");
+  fakeFailingEncoder(resources);
+  const restoreResources = setResourcesPath(resources);
+  const musicDir = path.join(dir, "music-root");
+  const chosen = path.join(dir, "chosen-downloads");
+  mkdirSync(chosen, { recursive: true });
+  globalThis.__bytuneTest = {
+    isPackaged: true,
+    appPath: ROOT,
+    tmpDir: dir,
+    musicDir,
+    resolveStream: async () => ({ url: "https://gv.invalid/export-fallback", mime: "audio/mp4", lufs: null, itag: 140, clen: FIXTURE.length }),
+  };
+  try {
+    const track = { id: "pfExportFallback", title: "Fallback Export", artist: "Test Artist", album: "Trip", duration: 1.5, thumb: "" };
+    const events = await waitForTerminal(downloads, track.id, () =>
+      downloads.enqueueDownload(track, chosen, undefined, true, "mp3", "192", "Road Trip: 2026.")
+    );
+    const end = events.at(-1);
+    assert.equal(end.type, "fallback");
+    const primaryFolder = path.join(chosen, "Road Trip 2026");
+    const exportFolder = path.join(musicDir, "ByTune", "Road Trip 2026");
+    assert.equal(end.path, path.join(primaryFolder, "Test Artist - Fallback Export.m4a"));
+    assert.deepEqual(readdirSync(chosen), ["Road Trip 2026"]);
+    assert.deepEqual(readdirSync(primaryFolder), ["Test Artist - Fallback Export.m4a"], "no temp files left in the chosen playlist folder");
+    assert.deepEqual(readdirSync(exportFolder), ["Test Artist - Fallback Export.m4a"], "the fallback M4A is copied into the export playlist folder");
+    const primaryMeta = await parseFile(end.path);
+    assert.equal(primaryMeta.common.title, "Fallback Export");
+    const exportMeta = await parseFile(path.join(exportFolder, "Test Artist - Fallback Export.m4a"));
+    assert.equal(exportMeta.common.album, "Trip");
+  } finally {
+    restoreResources();
+    restoreFetch();
+    delete globalThis.__bytuneTest;
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 const liveEncoder = path.join(
   ROOT,
   "vendor",
@@ -326,7 +450,7 @@ test(
         thumb: "",
       };
       const events = await waitForTerminal(downloads, track.id, () =>
-        downloads.enqueueDownload(track, outDir, undefined, false, "mp3", "192", "Road Trip: 2026.")
+        downloads.enqueueDownload(track, outDir, undefined, true, "mp3", "192", "Road Trip: 2026.")
       );
       const types = events.map((e) => e.type);
       assert.ok(types.includes("converting"), `converting event sent: ${types.join(",")}`);
@@ -336,6 +460,10 @@ test(
       assert.equal(dest, path.join(folder, "Test Artist - MP3 In Folder.mp3"));
       assert.deepEqual(readdirSync(outDir), ["Road Trip 2026"]);
       assert.deepEqual(readdirSync(folder), ["Test Artist - MP3 In Folder.mp3"], "source part and temp mp3 are cleaned up");
+      const exportFolder = path.join(dir, "ByTune", "Road Trip 2026");
+      const exportDest = path.join(exportFolder, "Test Artist - MP3 In Folder.mp3");
+      assert.equal(existsSync(exportDest), true, "the MP3 is also copied into Music/ByTune");
+      assert.deepEqual(readdirSync(exportFolder), ["Test Artist - MP3 In Folder.mp3"], "no temp files left in the export folder");
       const meta = await parseFile(dest);
       assert.match(String(meta.format.codec), /MPEG|MP3/i);
       assert.equal(meta.format.bitrate, 192000);

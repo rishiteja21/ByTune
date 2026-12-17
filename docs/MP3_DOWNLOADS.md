@@ -30,8 +30,10 @@ PATH, never asks the user for one, and never downloads anything at runtime.
 - **M4A downloads are unchanged** when format is M4A.
 - **Playlist folders**: when the `Playlist folders` setting is on in Settings > Library,
   `Download all` in a playlist saves M4A and MP3 files into a folder named after the playlist
-  inside the download folder. Single track and album downloads stay flat. See
-  [PLAYLIST_FOLDERS.md](PLAYLIST_FOLDERS.md).
+  inside the chosen Download folder, including a custom folder picked by the user. When
+  `Export compatible downloads` is on, a copy is also saved into `Music/ByTune` (with the same
+  playlist folder when the setting is on). Single track and album downloads stay flat. See
+  [PLAYLIST_FOLDERS.md](PLAYLIST_FOLDERS.md) and [PLAYLIST_FIXES.md](PLAYLIST_FIXES.md).
 
 ## Data flow
 

@@ -8,7 +8,7 @@
  * in as Spotify answers; an import (a Spotify or Apple Music link, a CSV, a pasted list) is here already.
  */
 import { useEffect, useState } from "react";
-import { Download, ExternalLink, Heart, ListMusic, ListPlus, MoreHorizontal, Play, Plus, RotateCw, Shuffle } from "lucide-react";
+import { Download, ExternalLink, Heart, ListMusic, ListPlus, MoreHorizontal, Play, Plus, RotateCcw, RotateCw, Shuffle } from "lucide-react";
 import { Artwork, EqBars, ErrorState, ExplicitBadge, ListSkeleton } from "../components/primitives";
 import { CollectionHero, HERO_PLAY } from "../components/CollectionHero";
 import { HERO_PILL, HERO_ROUND } from "../components/PlaylistHero";
@@ -19,7 +19,7 @@ import { DownloadBadge } from "../components/TrackList";
 import { FitText } from "../components/FitText";
 import { requireBridge } from "../lib/bridge";
 import { useDrag } from "../lib/dnd";
-import { downloadAll } from "../lib/downloads";
+import { allTracksDownloaded, downloadAll } from "../lib/downloads";
 import { fmtTime, plural, shortTitle } from "../lib/format";
 import { pendingImport, type ImportSource, type PendingImport } from "../lib/importSongs";
 import { ipcMessage, spotifyUrl, useSpotify } from "../lib/spotify";
@@ -287,8 +287,9 @@ export function MatchedPlaylistView({
   const save = (): void => {
     if (playlist) keepImport(playlist, states, playlist.name, from);
   };
-  const openMenu = (x: number, y: number): void =>
-    useUI.getState().openContextMenu(x, y, [
+  const openMenu = (x: number, y: number): void => {
+    const downloaded = allTracksDownloaded(matched);
+    return useUI.getState().openContextMenu(x, y, [
       {
         label: "Add all to queue",
         icon: ListPlus,
@@ -298,7 +299,9 @@ export function MatchedPlaylistView({
           useUI.getState().toast("Added to queue");
         },
       },
-      { label: "Download all", icon: Download, disabled: !matched.length, action: () => downloadAll(matched, "this playlist", name) },
+      downloaded
+        ? { label: "Redownload", icon: RotateCcw, disabled: !matched.length, action: () => downloadAll(matched, "this playlist", name, { again: true }) }
+        : { label: "Download all", icon: Download, disabled: !matched.length, action: () => downloadAll(matched, "this playlist", name) },
       ...(spotifyId || appleId || link
         ? [
             {
@@ -311,6 +314,7 @@ export function MatchedPlaylistView({
           ]
         : []),
     ]);
+  };
 
   const progress =
     loading || !songs.length

@@ -150,6 +150,8 @@ interface LibraryState {
   setDownload(id: string, item: DownloadItem): void;
   patchDownload(id: string, patch: Partial<DownloadItem>): void;
   removeDownload(id: string): void;
+  /** Clear the Downloads list only; saved files stay on disk. */
+  clearDownloads(): void;
 }
 
 function uid(): string {
@@ -419,6 +421,10 @@ export const useLibrary = create<LibraryState>()(
         const next = { ...get().downloads };
         delete next[id];
         set({ downloads: next });
+      },
+
+      clearDownloads() {
+        set({ downloads: {} });
       },
     }),
     {

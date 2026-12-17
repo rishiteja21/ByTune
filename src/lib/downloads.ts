@@ -13,6 +13,8 @@ export interface DownloadChoice {
   mp3Quality?: Mp3Quality;
   /** Raw playlist name for the per-playlist folder (applied only while the setting is on). */
   playlistFolder?: string;
+  /** Download again even when this track is already saved (used by playlist redownload). */
+  force?: boolean;
 }
 
 /** What the main process sends over download:event (the preload type names the same fields). */
@@ -40,18 +42,31 @@ export function isDownloaded(id: string): boolean {
   return useLibrary.getState().downloads[id]?.status === "done";
 }
 
+/** True when a playlist has at least one streamed song and every streamed song is saved. */
+export function allTracksDownloaded(tracks: Track[]): boolean {
+  const lib = useLibrary.getState();
+  let found = false;
+  for (const t of tracks) {
+    if (t.localPath || t.id.startsWith("local:")) continue;
+    found = true;
+    if (lib.downloads[t.id]?.status !== "done") return false;
+  }
+  return found;
+}
+
 export async function startDownload(track: Track, dirOverride?: string, choice?: DownloadChoice): Promise<void> {
   const lib = useLibrary.getState();
   const existing = lib.downloads[track.id];
   if (existing?.status === "downloading" || existing?.status === "queued") return;
-  if (existing?.status === "done") {
+  const force = choice?.force === true;
+  if (existing?.status === "done" && !force) {
     useUI.getState().toast("Already downloaded — see the Downloads view", "info");
     return;
   }
 
   const s = useSettings.getState();
   // A retry of a failed row keeps the format and quality it was first asked for.
-  const prior = existing?.status === "failed" ? existing : undefined;
+  const prior = existing?.status === "failed" && !force ? existing : undefined;
   const format = normalizeDownloadFormat(choice?.format ?? prior?.format ?? s.downloadFormat);
   const mp3Quality = normalizeMp3Quality(choice?.mp3Quality ?? prior?.mp3Quality ?? s.mp3Quality);
   // The playlist folder applies only while the setting is on. The playlist name stays on
@@ -236,33 +251,68 @@ const DOWNLOAD_ALL_CONFIRM = 25;
 
 /**
  * "Download all" for a playlist or album: queue every song that isn't already
- * downloaded or on its way. Local files are skipped — they're already here.
- * The main process still downloads two at a time.
+ * downloaded or on its way. Local files are skipped because they're already here.
+ * With opts.again, saved songs are queued again too; main keeps existing files
+ * and numbers the new copies. The main process still downloads two at a time.
  */
-export function downloadAll(tracks: Track[], what: string, playlistName?: string): void {
+export function downloadAll(tracks: Track[], what: string, playlistName?: string, opts?: { again?: boolean }): void {
   const lib = useLibrary.getState();
+  const again = opts?.again === true;
   const seen = new Set<string>();
-  const fresh = tracks.filter((t) => {
+  const unique = tracks.filter((t) => {
     if (seen.has(t.id) || t.localPath || t.id.startsWith("local:")) return false;
     seen.add(t.id);
+    return true;
+  });
+  const available = (t: Track): boolean => {
     const status = lib.downloads[t.id]?.status;
-    return status !== "done" && status !== "downloading" && status !== "queued";
+    return status !== "downloading" && status !== "queued";
+  };
+  const fresh = unique.filter((t) => {
+    if (!available(t)) return false;
+    return again || lib.downloads[t.id]?.status !== "done";
   });
   const ui = useUI.getState();
+  const playlistFolder = playlistName?.trim() || undefined;
+  const startAll = (list: Track[], redownload: boolean): void => {
+    ui.toast(
+      `${redownload ? "Redownloading" : "Downloading"} ${list.length} ${list.length === 1 ? "song" : "songs"} from ${what}`,
+      "info"
+    );
+    for (const t of list) {
+      const choice: DownloadChoice | undefined =
+        playlistFolder || redownload
+          ? { ...(playlistFolder ? { playlistFolder } : {}), ...(redownload ? { force: true } : {}) }
+          : undefined;
+      void startDownload(t, undefined, choice);
+    }
+  };
+  const confirmAndStart = (list: Track[], redownload: boolean): void => {
+    if (list.length <= DOWNLOAD_ALL_CONFIRM) return startAll(list, redownload);
+    ui.openDialog({
+      title: redownload ? `Redownload ${list.length} songs?` : `Download ${list.length} songs?`,
+      body: `That's roughly ${Math.max(0.1, Math.round(list.length * 0.04 * 10) / 10)} GB.${redownload ? " Existing files stay on disk; new copies get numbered names." : ""} They download two at a time; you can cancel any of them in Downloads.`,
+      confirmLabel: redownload ? "Download anyway" : "Download all",
+      onConfirm: () => startAll(list, redownload),
+    });
+  };
   if (!fresh.length) {
-    ui.toast(`Everything in ${what} is already downloaded`, "info");
+    if (!again && playlistFolder && unique.some((t) => lib.downloads[t.id]?.status === "done")) {
+      const redo = unique.filter(available);
+      if (!redo.length) {
+        ui.toast(`Everything in ${what} is already downloading`, "info");
+        return;
+      }
+      ui.openDialog({
+        title: `Download "${playlistFolder}" again?`,
+        body: "All songs in this playlist are already downloaded. Download every song again? Existing files stay on disk; new copies get numbered names.",
+        confirmLabel: "Download anyway",
+        onConfirm: () => startAll(redo, true),
+      });
+      return;
+    }
+    ui.toast(again ? `Everything in ${what} is already downloading` : `Everything in ${what} is already downloaded`, "info");
     return;
   }
-  const playlistFolder = playlistName?.trim() || undefined;
-  const go = (): void => {
-    ui.toast(`Downloading ${fresh.length} ${fresh.length === 1 ? "song" : "songs"} from ${what}`, "info");
-    for (const t of fresh) void startDownload(t, undefined, playlistFolder ? { playlistFolder } : undefined);
-  };
-  if (fresh.length <= DOWNLOAD_ALL_CONFIRM) return go();
-  ui.openDialog({
-    title: `Download ${fresh.length} songs?`,
-    body: `That's roughly ${Math.max(0.1, Math.round(fresh.length * 0.04 * 10) / 10)} GB. They download two at a time; you can cancel any of them in Downloads.`,
-    confirmLabel: "Download all",
-    onConfirm: go,
-  });
+  confirmAndStart(fresh, again);
 }
