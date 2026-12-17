@@ -141,3 +141,120 @@ Manual checks for a reviewer (Windows is the main target):
 6. Download a single track and an album. Confirm their existing behavior is unchanged.
 
 Screenshots for these states are in `docs/screenshots/playlist-folders-fixes/`.
+
+## NCS verification run
+
+The earlier real Electron run used Creative Commons Kevin MacLeod test tracks from the local
+Piped-compatible mirror. A second run with real NoCopyrightSounds tracks was added:
+
+- Sub Urban - Cradles, from https://soundcloud.com/nocopyrightsounds/sub-urban-cradles-ncs-release
+- Lost Sky - Fearless Pt. II (feat. Chris Linton), from https://soundcloud.com/nocopyrightsounds/tule-fearless-pt-ii-feat-chris-linton-1
+- Janji - Heroes Tonight (feat. Johnning), from https://soundcloud.com/nocopyrightsounds/janji-heroes-tonight-feat-johnningncs-release
+- Warriyo - Mortals (ft. Laura Brehm), from https://soundcloud.com/nocopyrightsounds/warriyo-mortals-ft-laura-brehm-ncs-release
+
+All four tracks come from the official NoCopyrightSounds SoundCloud account (`uploader: NCS`,
+https://soundcloud.com/nocopyrightsounds). Direct YouTube extraction from this VM failed with
+`Sign in to confirm you're not a bot` for every tested client, and public Piped APIs returned
+HTTP 521, 410 and 500 errors. The official NCS SoundCloud releases were served by a local
+Piped-compatible mirror on port 8790. Fixture audio was transcoded from the real NCS source
+to AAC 192k M4A and the fixture covers are byte-identical SoundCloud artwork JPEGs. SoundCloud
+had no album field for these tracks, so the album tag is `NCS` as the label name.
+
+The real Electron Linux x64 run used a custom Download folder
+`/tmp/bytune-ncs-downloads/Custom`, Playlist folders on, Export compatible downloads on and
+MP3 320 kbps. All 4 tracks finished as done. Four MP3 files (35,060,546 bytes total, no temp
+or extra files) were saved in `Custom/NCS Mix/`, with identical copies in
+`Music/ByTune/NCS Mix/` and matching SHA-256 hashes. The default Downloads folder stayed empty
+and `library.json` pointed every download at the chosen folder with `playlistFolder: NCS Mix`.
+
+Independent checks passed for every track in both folders: title, artist, album `NCS`, track
+number and year tags; MPEG 1 Layer 3 CBR 320 kbps; durations 209.92, 194.27, 208.22 and 228.44
+seconds matching the manifest; and one embedded JPEG cover per file with bytes byte-identical
+to the real NCS artwork. Folder, path and hash checks also passed independently.
+
+NCS screenshots (`docs/screenshots/playlist-folders-fixes/ncs/`):
+
+![NCS settings with custom Download folder and export copy on](screenshots/playlist-folders-fixes/ncs/ncs-settings-custom-download-folder.png)
+
+Settings > Library > Downloads during the NCS run with the custom Download folder, Playlist
+folders on and Export compatible downloads on with its Music/ByTune badge.
+
+![NCS files in the chosen custom Download folder](screenshots/playlist-folders-fixes/ncs/ncs-chosen-folder-files.png)
+
+The real `Custom/NCS Mix` folder with the four NCS MP3 files, tags and cover art read from
+disk by the verification page.
+
+![NCS export copies inside Music/ByTune](screenshots/playlist-folders-fixes/ncs/ncs-music-export-copy.png)
+
+The export copy of the same four NCS files in `Music/ByTune/NCS Mix` with the same SHA-256 hashes.
+
+![NCS downloads view with Clear all button](screenshots/playlist-folders-fixes/ncs/ncs-downloads-view.png)
+
+The Downloads view showing the four saved NCS tracks and the labelled Clear all button.
+
+![Redownload in the NCS Mix playlist menu](screenshots/playlist-folders-fixes/ncs/ncs-playlist-redownload-menu.png)
+
+The NCS Mix playlist More options menu showing Redownload when all four tracks are saved.
+
+The folder contents screenshots use the disclosed `/tmp/folder-view` verification page that
+reads real files, tags and covers from disk. It is not a file manager.
+
+## Problems and setbacks
+
+- Wrong folder before the fix: the old commit `6a2a818` reproduced the issue #50 bug with the
+  existing CC test tracks, which is track source independent. With a custom Download folder
+  and Export compatible downloads on, all four files landed in `Music/ByTune/Road Trip Mix`
+  and the chosen custom folder stayed empty.
+
+![Old build settings showing custom Download folder and export copy on](screenshots/playlist-folders-fixes/problems/old-settings-custom-folder.png)
+
+Old build Settings with the chosen custom folder and Export compatible downloads on.
+
+![Old build files in the wrong Music/ByTune folder](screenshots/playlist-folders-fixes/problems/wrong-folder-before-fix.png)
+
+The old build saved the playlist files under `Music/ByTune/Road Trip Mix` instead of the chosen folder.
+
+![Old build chosen custom folder empty](screenshots/playlist-folders-fixes/problems/custom-folder-empty-before-fix.png)
+
+The chosen custom Download folder was empty after the old build finished.
+
+- Timing flake: the first full `npm test` run had 1069 pass and 1 fail in
+  `tests/phase7-backend.test.mjs:606` (`Replay keeps uploading as listening accumulates, not
+  just once`, assertion `1 !== 2`). Rerunning that file passed 36/36.
+
+![Saved test log showing the timing flake and clean rerun](screenshots/playlist-folders-fixes/problems/phase7-timing-flake.png)
+
+The failed first run and the passing rerun, shown by a disclosed log viewer that reads the
+saved `/tmp/full-test.log` and `/tmp/phase7-rerun.log` files from disk. No terminal emulator is
+installed in this VM.
+
+- Failed Actions runs: the earlier accidental tag push `v1.3.1-playlist-folders` triggered
+  `Build macOS installers` and `Build Linux packages`, and both failed. No tag was pushed and
+  no GitHub Actions were run for issue #50 or this follow-up. GitHub gates the raw step logs
+  behind sign in on the public page, so these screenshots show the public failure status,
+  failed job and annotation.
+
+![Failed Linux and macOS Actions runs](screenshots/playlist-folders-fixes/problems/actions-failed-runs.png)
+
+The public GitHub Actions list showing the failed Linux and macOS runs for commit `6a2a818` on the old tag.
+
+![Failed Build Linux packages run detail](screenshots/playlist-folders-fixes/problems/actions-linux-failed-run.png)
+
+The failed `Build Linux packages` run summary with status Failure, failed build job and exit code 1 annotation.
+
+- Release upload stayed blocked: there is no GitHub token or `gh` CLI here, and the connector
+  release upload needs an S3 file key or returned Apollo 403. The Windows installer was not
+  rebuilt because no source changed; `release/ByTune-Setup.exe` (140,119,947 bytes, SHA-256
+  `aca0654a83fa753a47bebdcfe5b16e1d48e841e1d381709ff58dada82d604f97`) is still valid and was
+  not attached to a release.
+- Windows runtime was not tested. All live runs and screenshots are from Linux x64, and the
+  Windows installer was only built and inspected statically.
+- NCS setup hiccups: one fixture re-transcode overlapped early verification polling and left
+  a stale sourcing hash for Cradles; the current fixture, manifest and downloaded files agree
+  and the independent checks were rerun and passed. Seed thumbnails initially used local HTTP
+  URLs, but the app only embeds HTTPS covers, so the profile was corrected to the real
+  SoundCloud artwork URLs before launch.
+- Environment limits: Xvfb needed a patched `xkbcomp` path and cleanup of a stale `.X99-lock`
+  and X11 socket. PCManFM/GTK icon loading failed in this sysroot, so folder contents use the
+  disclosed verification page instead of a file manager. The timing flake screenshot uses a
+  disclosed saved-log viewer because no terminal emulator is installed.
