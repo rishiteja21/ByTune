@@ -79,6 +79,8 @@ export interface DownloadItem {
   /** The format and MP3 quality chosen for this download (settings default or a per-download override). */
   format?: DownloadFormat;
   mp3Quality?: Mp3Quality;
+  /** Raw playlist name for the per-playlist folder; used only while the setting is on and kept for retry. */
+  playlistFolder?: string;
   /** A saved file that needs attention, e.g. "Saved as M4A: MP3 conversion failed". */
   warning?: string;
 }

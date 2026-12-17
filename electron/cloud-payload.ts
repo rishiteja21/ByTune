@@ -230,6 +230,8 @@ export function validateCloudPayload(name: string, payload: unknown): boolean {
         if (v !== "m4a" && v !== "mp3") { delete state[key]; sanitized = true; }
       } else if (key === "mp3Quality") {
         if (typeof v !== "string" || !["128", "192", "256", "320", "v0", "v2"].includes(v)) { delete state[key]; sanitized = true; }
+      } else if (key === "downloadPlaylistFolders") {
+        if (typeof v !== "boolean") { delete state[key]; sanitized = true; }
       } else if (key === "crossfadeSeconds" || key === "playbackSpeed") {
         if (typeof v !== "number" || !Number.isFinite(v) || v < 0 || v > (key === "playbackSpeed" ? 2 : 30)) { delete state[key]; sanitized = true; }
       } else if (key === "eqGains") {

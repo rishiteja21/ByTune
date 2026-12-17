@@ -34,6 +34,7 @@ import {
   type DownloadFormat,
   type Mp3Quality,
 } from "../src/lib/download-format";
+import { sanitizePlaylistFolderName } from "../src/lib/download-folders";
 import { resolveStream } from "./music-service";
 import type { Track } from "../src/types";
 
@@ -58,6 +59,8 @@ const queue: {
   exportCompat?: boolean;
   format: DownloadFormat;
   mp3Quality: Mp3Quality;
+  /** Sanitized playlist folder name inside the download folder, when enabled. */
+  playlistFolder?: string;
 }[] = [];
 const state = new Map<string, QueueState>();
 const controllers = new Map<string, AbortController>();
@@ -206,6 +209,45 @@ function claimName(dir: string, base: string): string {
   }
 }
 
+/**
+ * Resolve the folder a playlist download writes into. The folder is always one
+ * direct child of `baseDir`, named after the sanitized playlist name. An existing
+ * directory is reused; a non-directory with that name (a file or a symlink) is
+ * left untouched and a numbered name is used instead. Symlinks are never followed.
+ */
+export async function ensurePlaylistFolder(baseDir: string, name: string): Promise<string> {
+  const base = path.resolve(baseDir);
+  await fs.promises.mkdir(base, { recursive: true });
+  const safe = sanitizePlaylistFolderName(name);
+  for (let n = 1; n < 1000; n++) {
+    const folderName = n === 1 ? safe : `${safe} (${n})`;
+    const candidate = path.resolve(base, folderName);
+    if (path.dirname(candidate) !== base) throw new Error("Invalid playlist folder");
+    let existing: fs.Stats | null = null;
+    try {
+      existing = await fs.promises.lstat(candidate);
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code !== "ENOENT") throw err;
+    }
+    if (existing) {
+      if (existing.isDirectory()) return candidate;
+      continue;
+    }
+    try {
+      await fs.promises.mkdir(candidate);
+      return candidate;
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code === "EEXIST") {
+        const raced = await fs.promises.lstat(candidate).catch(() => null);
+        if (raced?.isDirectory()) return candidate;
+        continue;
+      }
+      throw err;
+    }
+  }
+  throw new Error("Couldn't create playlist folder");
+}
+
 /** One request for the bytes from `from` on, written into `part`. A stall aborts it. */
 async function transfer(
   url: string,
@@ -322,11 +364,13 @@ export function enqueueDownload(
   maxKbps?: number,
   exportCompat?: boolean,
   format?: DownloadFormat,
-  mp3Quality?: Mp3Quality
+  mp3Quality?: Mp3Quality,
+  playlistFolder?: string
 ): "queued" {
   if (resetTask) throw new Error("Downloads reset in progress");
   if (format !== undefined && !isDownloadFormat(format)) throw new Error("Invalid download format");
   if (mp3Quality !== undefined && !isMp3Quality(mp3Quality)) throw new Error("Invalid MP3 quality");
+  if (playlistFolder !== undefined && typeof playlistFolder !== "string") throw new Error("Invalid playlist folder");
   const clean = validateDownloadTrack(track);
   if (isDownloading(clean.id)) throw new Error("Already downloading this track");
   const dir = typeof dirOverride === "string" ? dirOverride : undefined;
@@ -338,6 +382,7 @@ export function enqueueDownload(
     exportCompat: exportCompat === true,
     format: format ?? DEFAULT_DOWNLOAD_FORMAT,
     mp3Quality: mp3Quality ?? DEFAULT_MP3_QUALITY,
+    playlistFolder: playlistFolder === undefined ? undefined : sanitizePlaylistFolderName(playlistFolder),
   });
   state.set(clean.id, { phase: "queued" });
   emit({ type: "queued", id: clean.id });
@@ -367,7 +412,7 @@ async function drain(): Promise<void> {
     const next = queue.shift();
     if (!next) break;
     active++;
-    const worker = runDownload(next.track, next.dir, next.maxKbps, next.exportCompat, next.format, next.mp3Quality)
+    const worker = runDownload(next.track, next.dir, next.maxKbps, next.exportCompat, next.format, next.mp3Quality, next.playlistFolder)
       .catch((err: unknown) => {
         const reason = err instanceof Error ? err.message : String(err);
         if (reason !== "cancelled") {
@@ -395,7 +440,8 @@ async function runDownload(
   maxKbps: number | undefined,
   exportCompat: boolean | undefined,
   format: DownloadFormat,
-  mp3Quality: Mp3Quality
+  mp3Quality: Mp3Quality,
+  playlistFolder: string | undefined
 ): Promise<void> {
   const ctrl = new AbortController();
   controllers.set(track.id, ctrl);
@@ -403,7 +449,9 @@ async function runDownload(
   let tmpOut = "";
   const checkCancelled = (): void => { if (ctrl.signal.aborted) throw new Error("cancelled"); };
   try {
-    const dir = exportCompat ? exportDownloadDir() : dirOverride && dirOverride.trim() ? dirOverride : await defaultDownloadDir();
+    const baseDir = exportCompat ? exportDownloadDir() : dirOverride && dirOverride.trim() ? dirOverride : await defaultDownloadDir();
+    checkCancelled();
+    const dir = playlistFolder === undefined ? baseDir : await ensurePlaylistFolder(baseDir, playlistFolder);
     checkCancelled();
     await fs.promises.mkdir(dir, { recursive: true });
     checkCancelled();

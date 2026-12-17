@@ -298,7 +298,7 @@ export function MatchedPlaylistView({
           useUI.getState().toast("Added to queue");
         },
       },
-      { label: "Download all", icon: Download, disabled: !matched.length, action: () => downloadAll(matched, "this playlist") },
+      { label: "Download all", icon: Download, disabled: !matched.length, action: () => downloadAll(matched, "this playlist", name) },
       ...(spotifyId || appleId || link
         ? [
             {

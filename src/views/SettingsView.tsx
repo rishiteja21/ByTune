@@ -39,6 +39,7 @@ import {
   FolderLock,
   FolderOpen,
   FolderPlus,
+  FolderTree,
   Gauge,
   Globe,
   HardDrive,
@@ -1498,6 +1499,12 @@ function LibraryPane() {
             onChange={s.setMp3Quality}
           />
         </Row>
+        <Row
+          icon={FolderTree}
+          title="Playlist folders"
+          note="Save playlist downloads in their own folder inside the download folder, named after the playlist. Single song downloads stay flat"
+          toggle={{ checked: s.downloadPlaylistFolders, onChange: s.setDownloadPlaylistFolders }}
+        />
         <Row
           icon={FileMusic}
           title="Export compatible downloads"

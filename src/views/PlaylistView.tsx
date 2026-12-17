@@ -125,7 +125,7 @@ export function PlaylistView({ playlistId }: { playlistId: string }) {
           toast("Playlist added to queue");
         },
       },
-      { label: "Download all", icon: Download, action: () => downloadAll(tracks, `"${playlist.name}"`) },
+      { label: "Download all", icon: Download, action: () => downloadAll(tracks, `"${playlist.name}"`, playlist.name) },
       { label: "Export playlist", icon: FileDown, action: () => void exportPlaylist(playlist.name, tracks) },
       {
         label: "Change cover",

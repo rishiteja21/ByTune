@@ -254,6 +254,25 @@ test("a choice, a switch row and a picker each change their setting", async () =
   }
 });
 
+test("Playlist folders is the download switch in Library and turns on from its row", async () => {
+  useSettings.setState({ downloadPlaylistFolders: false });
+  const h = await mount(ACCOUNT, { name: "settings", param: "library" });
+  try {
+    const row = h.row("Playlist folders");
+    assert.ok(row, "the row is in Settings > Library");
+    const toggle = row.querySelector("[role='switch']");
+    assert.equal(toggle.getAttribute("aria-checked"), "false", "off by default");
+    await h.press(row);
+    assert.equal(useSettings.getState().downloadPlaylistFolders, true);
+    assert.equal(row.querySelector("[role='switch']").getAttribute("aria-checked"), "true");
+    await h.search("playlist folders");
+    assert.ok(h.shown(h.row("Playlist folders")), "the settings search finds it");
+  } finally {
+    useSettings.setState({ downloadPlaylistFolders: false });
+    await h.close();
+  }
+});
+
 test("the options under Synced lyrics stay on view while it's off, but locked", async () => {
   useSettings.setState({ syncedLyrics: false, romanizeLyrics: false });
   const h = await mount(ACCOUNT, { name: "settings", param: "lyrics" });
@@ -342,7 +361,7 @@ const EVERY_SETTING = [
   "Streaming quality", "Volume leveling", "Output device", "Equalizer", "Prevent clipping",
   "Synced lyrics", "Blur unfocused lyrics", "Romanized lyrics", "Lyrics timing",
   "Reduce animation", "Reduce dynamic blur", "Liquid glass", "Full-screen cover art", "Animated cover art", "Legacy mesh gradient", "Hide volume bar",
-  "Local music folders", "Add a folder", "Rescan library", "Filter non-music audio", "Download folder", "Download quality", "Download format", "MP3 bitrate", "Export compatible downloads",
+  "Local music folders", "Add a folder", "Rescan library", "Filter non-music audio", "Download folder", "Download quality", "Download format", "MP3 bitrate", "Playlist folders", "Export compatible downloads",
   "Replay", "Export data", "Import data", "Reset app data", "ByTune website",
 ];
 

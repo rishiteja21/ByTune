@@ -135,7 +135,13 @@ function DownloadRow({
           <IconBtn
             icon={RotateCcw}
             title="Retry download"
-            onClick={() => void startDownload(item.track, undefined, { format: item.format, mp3Quality: item.mp3Quality })}
+            onClick={() =>
+              void startDownload(item.track, undefined, {
+                format: item.format,
+                mp3Quality: item.mp3Quality,
+                playlistFolder: item.playlistFolder,
+              })
+            }
             size="sm"
           />
         )}

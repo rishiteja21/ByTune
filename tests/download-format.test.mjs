@@ -191,11 +191,11 @@ test("renderer download flow: chosen format reaches the main process, stages sho
   };
   delete require.cache[require.resolve(outfile)];
   const mod = require(outfile);
-  const { startDownload, listenForDownloadProgress, useLibrary, useSettings, useUI } = mod;
+  const { startDownload, downloadAll, listenForDownloadProgress, useLibrary, useSettings, useUI } = mod;
   const song = (id, title) => ({ id, title, artist: "Artist", album: "Album", duration: 180, thumb: "" });
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
-  useSettings.setState({ downloadFormat: "mp3", mp3Quality: "256", downloadQuality: "lossless", exportDownloads: false, downloadDir: null });
+  useSettings.setState({ downloadFormat: "mp3", mp3Quality: "256", downloadQuality: "lossless", exportDownloads: false, downloadDir: null, downloadPlaylistFolders: false });
   useLibrary.setState({ downloads: {} });
   useUI.setState({ toasts: [] });
   const stop = listenForDownloadProgress();
@@ -209,8 +209,10 @@ test("renderer download flow: chosen format reaches the main process, stages sho
   assert.equal(calls[0][2], "lossless");
   assert.equal(calls[0][4], "mp3", "format passed to main");
   assert.equal(calls[0][5], "256", "MP3 quality passed to main");
+  assert.equal(calls[0][6], undefined, "no playlist folder while the setting is off");
   assert.equal(useLibrary.getState().downloads.songA.format, "mp3");
   assert.equal(useLibrary.getState().downloads.songA.mp3Quality, "256");
+  assert.equal(useLibrary.getState().downloads.songA.playlistFolder, undefined);
 
   listener({ type: "start", id: "songA" });
   assert.equal(useLibrary.getState().downloads.songA.stage, "downloading");
@@ -254,6 +256,38 @@ test("renderer download flow: chosen format reaches the main process, stages sho
 
   listener({ type: "cancelled", id: "songC" });
   assert.equal(useLibrary.getState().downloads.songC, undefined);
+
+  // Playlist folders: the playlist name reaches the main process only while the setting is on.
+  useSettings.setState({ downloadPlaylistFolders: true, downloadFormat: "m4a", mp3Quality: "192" });
+  const p1 = song("plSong1", "Playlist Song");
+  await startDownload(p1, undefined, { playlistFolder: "Road Trip: 2026." });
+  assert.equal(calls.at(-1)[6], "Road Trip: 2026.", "playlist name passed to main when the setting is on");
+  assert.equal(useLibrary.getState().downloads.plSong1.playlistFolder, "Road Trip: 2026.");
+  listener({ type: "failed", id: "plSong1", reason: "HTTP 500" });
+  await startDownload(p1);
+  assert.equal(calls.at(-1)[6], "Road Trip: 2026.", "retry keeps the playlist folder");
+  listener({ type: "failed", id: "plSong1", reason: "HTTP 500" });
+  useSettings.setState({ downloadPlaylistFolders: false });
+  await startDownload(p1);
+  assert.equal(calls.at(-1)[6], undefined, "setting off keeps downloads flat");
+  listener({ type: "cancelled", id: "plSong1" });
+  assert.equal(useLibrary.getState().downloads.plSong1, undefined);
+
+  // downloadAll from a playlist passes the playlist name to each queued track.
+  useSettings.setState({ downloadPlaylistFolders: true });
+  useLibrary.setState({ downloads: {} });
+  const p2 = song("plSong2", "Second Song");
+  const before = calls.length;
+  downloadAll([p1, p2], '"Road Trip"', "Road Trip");
+  await wait(0);
+  assert.equal(calls.length, before + 2);
+  assert.equal(calls[before][6], "Road Trip");
+  assert.equal(calls[before + 1][6], "Road Trip");
+  assert.equal(useLibrary.getState().downloads.plSong1.playlistFolder, "Road Trip");
+  listener({ type: "cancelled", id: "plSong1" });
+  listener({ type: "cancelled", id: "plSong2" });
+  useSettings.setState({ downloadPlaylistFolders: false });
+
   stop();
   delete globalThis.window;
   fs.rmSync(outfile, { force: true });

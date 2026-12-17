@@ -315,7 +315,7 @@ export function confirmClearHistory(): void {
   });
 }
 
-export function downloadMenuItems(track: Track, path: string | null, item?: Pick<DownloadItem, "format" | "mp3Quality">): MenuItem[] {
+export function downloadMenuItems(track: Track, path: string | null, item?: Pick<DownloadItem, "format" | "mp3Quality" | "playlistFolder">): MenuItem[] {
   return [
     {
       label: "Show in folder",
@@ -328,7 +328,11 @@ export function downloadMenuItems(track: Track, path: string | null, item?: Pick
       label: "Retry download",
       icon: RotateCcw,
       action: () =>
-        void startDownload(track, undefined, item ? { format: item.format, mp3Quality: item.mp3Quality } : undefined),
+        void startDownload(
+          track,
+          undefined,
+          item ? { format: item.format, mp3Quality: item.mp3Quality, playlistFolder: item.playlistFolder } : undefined
+        ),
     },
   ];
 }
@@ -375,7 +379,7 @@ export function browseMenuItems(item: BrowseItem): MenuItem[] {
       label: "Download all",
       icon: Download,
       separatorBefore: true,
-      action: () => void tracksOf().then((t) => downloadAll(t, `"${item.title}"`)).catch(failed),
+      action: () => void tracksOf().then((t) => downloadAll(t, `"${item.title}"`, album ? undefined : item.title)).catch(failed),
     },
     {
       label: "Copy link",

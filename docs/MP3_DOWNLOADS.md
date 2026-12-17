@@ -28,12 +28,18 @@ PATH, never asks the user for one, and never downloads anything at runtime.
   error toast with the cleaned reason. The original file is never deleted on failure.
 - **Retry keeps the choice**: retrying a failed download reuses its format and bitrate.
 - **M4A downloads are unchanged** when format is M4A.
+- **Playlist folders**: when the `Playlist folders` setting is on in Settings > Library,
+  `Download all` in a playlist saves M4A and MP3 files into a folder named after the playlist
+  inside the download folder. Single track and album downloads stay flat. See
+  [PLAYLIST_FOLDERS.md](PLAYLIST_FOLDERS.md).
 
 ## Data flow
 
 1. Renderer: `startDownload(track, dir, choice)` in `src/lib/downloads.ts` picks the format and
    bitrate (explicit choice, then failed row, then saved settings), creates or updates the
-   `DownloadItem` with `format`, `mp3Quality` and `stage`, and calls the preload bridge.
+   `DownloadItem` with `format`, `mp3Quality`, `playlistFolder` and `stage`, and calls the
+   preload bridge. When the `Playlist folders` setting is on, the playlist name is sent as the
+   optional `playlistFolder` argument (see [PLAYLIST_FOLDERS.md](PLAYLIST_FOLDERS.md)).
 2. IPC: `download:start` in `electron/main.ts` validates the track and the two new arguments,
    rebuilds a clean `Track`, applies the existing approve-path checks, and queues the job with
    `electron/downloads.ts`. No new IPC channel was added.

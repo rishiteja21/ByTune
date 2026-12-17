@@ -11,6 +11,8 @@ import { normalizeDownloadFormat, normalizeMp3Quality, type DownloadFormat, type
 export interface DownloadChoice {
   format?: DownloadFormat;
   mp3Quality?: Mp3Quality;
+  /** Raw playlist name for the per-playlist folder (applied only while the setting is on). */
+  playlistFolder?: string;
 }
 
 /** What the main process sends over download:event (the preload type names the same fields). */
@@ -52,6 +54,10 @@ export async function startDownload(track: Track, dirOverride?: string, choice?:
   const prior = existing?.status === "failed" ? existing : undefined;
   const format = normalizeDownloadFormat(choice?.format ?? prior?.format ?? s.downloadFormat);
   const mp3Quality = normalizeMp3Quality(choice?.mp3Quality ?? prior?.mp3Quality ?? s.mp3Quality);
+  // The playlist folder applies only while the setting is on. The playlist name stays on
+  // the row so a retry can use it if the setting is on again.
+  const playlistContext = (choice?.playlistFolder ?? prior?.playlistFolder)?.trim() || undefined;
+  const playlistFolder = s.downloadPlaylistFolders ? playlistContext : undefined;
 
   lib.setDownload(track.id, {
     track,
@@ -63,13 +69,14 @@ export async function startDownload(track: Track, dirOverride?: string, choice?:
     stage: undefined,
     format,
     mp3Quality,
+    playlistFolder: playlistContext,
     warning: undefined,
   });
 
   try {
     const dir = dirOverride ?? s.downloadDir ?? undefined;
     // The main process queues it; lifecycle arrives over download:event.
-    await requireBridge().startDownload(track, dir, s.downloadQuality, s.exportDownloads, format, mp3Quality);
+    await requireBridge().startDownload(track, dir, s.downloadQuality, s.exportDownloads, format, mp3Quality, playlistFolder);
   } catch (err) {
     useLibrary.getState().patchDownload(track.id, { status: "failed", progress: 0, stage: undefined });
     useUI.getState().toast(
@@ -232,7 +239,7 @@ const DOWNLOAD_ALL_CONFIRM = 25;
  * downloaded or on its way. Local files are skipped — they're already here.
  * The main process still downloads two at a time.
  */
-export function downloadAll(tracks: Track[], what: string): void {
+export function downloadAll(tracks: Track[], what: string, playlistName?: string): void {
   const lib = useLibrary.getState();
   const seen = new Set<string>();
   const fresh = tracks.filter((t) => {
@@ -246,9 +253,10 @@ export function downloadAll(tracks: Track[], what: string): void {
     ui.toast(`Everything in ${what} is already downloaded`, "info");
     return;
   }
+  const playlistFolder = playlistName?.trim() || undefined;
   const go = (): void => {
     ui.toast(`Downloading ${fresh.length} ${fresh.length === 1 ? "song" : "songs"} from ${what}`, "info");
-    for (const t of fresh) void startDownload(t);
+    for (const t of fresh) void startDownload(t, undefined, playlistFolder ? { playlistFolder } : undefined);
   };
   if (fresh.length <= DOWNLOAD_ALL_CONFIRM) return go();
   ui.openDialog({

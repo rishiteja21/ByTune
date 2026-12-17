@@ -172,7 +172,7 @@ export function RemotePlaylistView({ playlistId }: { playlistId: string }) {
                   toast("Playlist added to queue");
                 },
               },
-              { label: "Download all", action: () => downloadAll(tracks, "this playlist") },
+              { label: "Download all", action: () => downloadAll(tracks, "this playlist", page.title) },
               { label: "Copy link", action: () => copyLink(youtubePlaylistLink(playlistId)) },
             ])
           }

@@ -1094,7 +1094,7 @@ function registerIpc(): void {
 
   ipc.handle(
     "download:start",
-    async (_e, rawTrack: unknown, dir?: unknown, quality?: unknown, exportCompat?: unknown, format?: unknown, mp3Quality?: unknown) => {
+    async (_e, rawTrack: unknown, dir?: unknown, quality?: unknown, exportCompat?: unknown, format?: unknown, mp3Quality?: unknown, playlistFolder?: unknown) => {
       // IPC input is rebuilt from checked fields: the id names the temp file and the text
       // fields become tags and the file name, so nothing hostile or unbounded may pass.
       if (!rawTrack || typeof rawTrack !== "object" || Array.isArray(rawTrack)) throw new Error("Invalid download track");
@@ -1130,6 +1130,15 @@ function registerIpc(): void {
       ) {
         throw new Error("Invalid MP3 quality");
       }
+      if (playlistFolder !== undefined && typeof playlistFolder !== "string") {
+        throw new Error("Invalid playlist folder");
+      }
+      // The main process cleans and bounds the name again; the folder stays one
+      // direct child of the download folder and is never a renderer-supplied path.
+      const cleanPlaylistFolder =
+        typeof playlistFolder === "string"
+          ? playlistFolder.replace(/[\u0000-\u001f\u007f]/g, " ").trim().slice(0, 500)
+          : undefined;
       if (exportCompat === true) approveDir(downloads.exportDownloadDir());
       const caps: Record<string, number | undefined> = { standard: 128, high: 192, lossless: undefined };
       const cap = typeof quality === "string" ? caps[quality] : undefined;
@@ -1139,7 +1148,8 @@ function registerIpc(): void {
         cap,
         exportCompat === true,
         format as DownloadFormat | undefined,
-        mp3Quality as Mp3Quality | undefined
+        mp3Quality as Mp3Quality | undefined,
+        cleanPlaylistFolder
       );
     }
   );

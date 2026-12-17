@@ -54,6 +54,8 @@ interface SettingsState {
   downloadFormat: DownloadFormat;
   /** Output quality for MP3 downloads. */
   mp3Quality: Mp3Quality;
+  /** Save playlist downloads in a folder named after the playlist inside the download folder. */
+  downloadPlaylistFolders: boolean;
   exportDownloads: boolean;
 
   /* Playback */
@@ -114,6 +116,7 @@ interface SettingsState {
   setDownloadQuality(q: DownloadQuality): void;
   setDownloadFormat(format: DownloadFormat): void;
   setMp3Quality(quality: Mp3Quality): void;
+  setDownloadPlaylistFolders(v: boolean): void;
   setExportDownloads(v: boolean): void;
   setStreamingQuality(q: StreamQuality): void;
   setCrossfadeSeconds(v: number): void;
@@ -156,6 +159,7 @@ export const useSettings = create<SettingsState>()(
       downloadQuality: "lossless",
       downloadFormat: DEFAULT_DOWNLOAD_FORMAT,
       mp3Quality: DEFAULT_MP3_QUALITY,
+      downloadPlaylistFolders: false,
       exportDownloads: false,
 
       streamingQuality: "high",
@@ -199,6 +203,7 @@ export const useSettings = create<SettingsState>()(
       setDownloadQuality: (downloadQuality) => set({ downloadQuality }),
       setDownloadFormat: (downloadFormat) => set({ downloadFormat: normalizeDownloadFormat(downloadFormat) }),
       setMp3Quality: (mp3Quality) => set({ mp3Quality: normalizeMp3Quality(mp3Quality) }),
+      setDownloadPlaylistFolders: (downloadPlaylistFolders) => set({ downloadPlaylistFolders: downloadPlaylistFolders === true }),
       setExportDownloads: (exportDownloads) => set({ exportDownloads }),
       setStreamingQuality: (streamingQuality) => set({ streamingQuality }),
       setCrossfadeSeconds: (crossfadeSeconds) => set({ crossfadeSeconds }),
