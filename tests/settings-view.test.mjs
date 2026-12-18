@@ -337,6 +337,13 @@ test("download file name parts can be added, removed and reordered, and the prev
     assert.deepEqual(useSettings.getState().downloadNameParts, ["artist", "title"]);
     assert.equal(textOf(h, "download-name-preview"), "Preview: Aurora Skies - Horizon.mp3");
 
+    await h.press(btn("Include Playlist name"));
+    assert.deepEqual(useSettings.getState().downloadNameParts, ["artist", "title", "playlist"]);
+    assert.equal(textOf(h, "download-name-preview"), "Preview: Aurora Skies - Horizon - Road Trip Mix.mp3");
+    await h.press(btn("Include Playlist name"));
+    assert.deepEqual(useSettings.getState().downloadNameParts, ["artist", "title"]);
+    assert.equal(textOf(h, "download-name-preview"), "Preview: Aurora Skies - Horizon.mp3");
+
     await h.press(btn("Move Song title up"));
     assert.deepEqual(useSettings.getState().downloadNameParts, ["title", "artist"]);
     assert.equal(textOf(h, "download-name-preview"), "Preview: Horizon - Aurora Skies.mp3");
