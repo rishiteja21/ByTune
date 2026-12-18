@@ -884,7 +884,7 @@ export function SettingsView() {
             <div className="st-results">
               {CATEGORIES.map((c) => (
                 <section key={c.id} data-setting-category className="st-result">
-                  <h2 data-setting-category-title="st-result-title">
+                  <h2 data-setting-category-title className="st-result-title">
                     {c.label}
                   </h2>
                   {PANES[c.id]()}
