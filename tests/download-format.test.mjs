@@ -121,7 +121,7 @@ test("cloud payload validation keeps valid new settings and strips bad values an
                   : name === "artwork"
                     ? "export function artworkUrlOk() { return true; }"
                     : name === "backup-transfer"
-                      ? "export const eqGainsOk = () => false; export const eqPresetsOk = () => false; export const hiddenShortcutsOk = () => false; export const matchLanguageOk = () => false; export const profilePhotoOk = () => false;"
+                      ? "export const eqGainsOk = () => false; export const eqPresetsOk = () => false; export const hiddenShortcutsOk = () => false; export const matchLanguageOk = () => false; export const profilePhotoOk = () => false; export const downloadNamePartsOk = () => false; export const playlistNumberModeOk = () => false; export const playlistNumberPatternOk = () => false;"
                       : "module.exports = {};";
             return { contents, loader: "js" };
           });
