@@ -115,13 +115,13 @@ test("cloud payload validation keeps valid new settings and strips bad values an
             const name = a.path.replace(/^.*\//, "").replace(/\.ts$/, "");
             const contents =
               name === "config"
-                ? "export const SYNCED_STORES = ['library','settings','player','recent-searches'];"
+                ? "export const SYNCED_STORES = ['library','settings','player','recent-searches'];";
                 : name === "sync-merge"
                   ? `export const DEVICE_SETTINGS_FIELDS = ${JSON.stringify(DEVICE_SETTINGS_FIELDS)};`
                   : name === "artwork"
                     ? "export function artworkUrlOk() { return true; }"
                     : name === "backup-transfer"
-                      ? "export const eqGainsOk = () => false; export const eqPresetsOk = () => false; export const hiddenShortcutsOk = () => false; export const matchLanguageOk = () => false; export const profilePhotoOk = () => false; export const downloadNamePartsOk = () => false; export const playlistNumberModeOk = () => false; export const playlistNumberPatternOk = () => false;"
+                      ? "export const eqGainsOk = () => false; export const eqPresetsOk = () => false; export const hiddenShortcutsOk = () => false; export const matchLanguageOk = () => false; export const profilePhotoOk = () => false; export const downloadNamePartsOk = () => false; export const playlistNumberModeOk = () => false; export const playlistNumberPatternOk = () => false; export const downloadGroupingOk = () => false;"
                       : "module.exports = {};";
             return { contents, loader: "js" };
           });
@@ -195,7 +195,7 @@ test("renderer download flow: chosen format reaches the main process, stages sho
   const song = (id, title) => ({ id, title, artist: "Artist", album: "Album", duration: 180, thumb: "" });
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
-  useSettings.setState({ downloadFormat: "mp3", mp3Quality: "256", downloadQuality: "lossless", exportDownloads: false, downloadDir: null, downloadPlaylistFolders: false });
+  useSettings.setState({ downloadFormat: "mp3", mp3Quality: "256", downloadQuality: "lossless", exportDownloads: false, downloadDir: null, downloadPlaylistFolders: false, downloadGrouping: "off" });
   useLibrary.setState({ downloads: {} });
   useUI.setState({ toasts: [] });
   const stop = listenForDownloadProgress();
@@ -210,6 +210,7 @@ test("renderer download flow: chosen format reaches the main process, stages sho
   assert.equal(calls[0][4], "mp3", "format passed to main");
   assert.equal(calls[0][5], "256", "MP3 quality passed to main");
   assert.equal(calls[0][6], undefined, "no playlist folder while the setting is off");
+  assert.equal(calls[0][8], "off", "grouping off reaches main by default");
   assert.equal(useLibrary.getState().downloads.songA.format, "mp3");
   assert.equal(useLibrary.getState().downloads.songA.mp3Quality, "256");
   assert.equal(useLibrary.getState().downloads.songA.playlistFolder, undefined);
@@ -257,6 +258,24 @@ test("renderer download flow: chosen format reaches the main process, stages sho
   listener({ type: "cancelled", id: "songC" });
   assert.equal(useLibrary.getState().downloads.songC, undefined);
 
+  // Grouping: a new download snapshots the setting, a retry keeps its snapshot, force uses the current setting.
+  useSettings.setState({ downloadGrouping: "artist" });
+  const grouped = song("songGrouped", "Grouped");
+  await startDownload(grouped);
+  assert.equal(calls.at(-1)[8], "artist", "chosen grouping reaches main");
+  assert.equal(useLibrary.getState().downloads.songGrouped.downloadGrouping, "artist");
+  listener({ type: "failed", id: "songGrouped", reason: "HTTP 500" });
+  useSettings.setState({ downloadGrouping: "genre" });
+  await startDownload(grouped);
+  assert.equal(calls.at(-1)[8], "artist", "retry keeps the row's grouping snapshot");
+  listener({ type: "cancelled", id: "songGrouped" });
+  useSettings.setState({ downloadGrouping: "album" });
+  const forcedGrouped = song("songForced", "Forced");
+  await startDownload(forcedGrouped, undefined, { force: true });
+  assert.equal(calls.at(-1)[8], "album", "forced download uses the current grouping setting");
+  listener({ type: "cancelled", id: "songForced" });
+  useSettings.setState({ downloadGrouping: "off" });
+
   // Playlist folders: the playlist name reaches the main process only while the setting is on.
   useSettings.setState({ downloadPlaylistFolders: true, downloadFormat: "m4a", mp3Quality: "192" });
   const p1 = song("plSong1", "Playlist Song");
@@ -283,6 +302,8 @@ test("renderer download flow: chosen format reaches the main process, stages sho
   assert.equal(calls.length, before + 2);
   assert.equal(calls[before][6], "Road Trip");
   assert.equal(calls[before + 1][6], "Road Trip");
+  assert.equal(calls[before][7].playlistName, "Road Trip", "playlist name stays on name options for playlist grouping");
+  assert.equal(calls[before][8], "off", "grouping stays off while unset");
   assert.equal(useLibrary.getState().downloads.plSong1.playlistFolder, "Road Trip");
   listener({ type: "cancelled", id: "plSong1" });
   listener({ type: "cancelled", id: "plSong2" });

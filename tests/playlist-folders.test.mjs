@@ -102,13 +102,13 @@ test("cloud payload validation keeps a boolean downloadPlaylistFolders and strip
             const name = a.path.replace(/^.*\//, "").replace(/\.ts$/, "");
             const contents =
               name === "config"
-                ? "export const SYNCED_STORES = ['library','settings','player','recent-searches'];"
+                ? "export const SYNCED_STORES = ['library','settings','player','recent-searches'];";
                 : name === "sync-merge"
                   ? `export const DEVICE_SETTINGS_FIELDS = ${JSON.stringify(DEVICE_SETTINGS_FIELDS)};`
                   : name === "artwork"
                     ? "export function artworkUrlOk() { return true; }"
                     : name === "backup-transfer"
-                      ? "export const eqGainsOk = () => false; export const eqPresetsOk = () => false; export const hiddenShortcutsOk = () => false; export const matchLanguageOk = () => false; export const profilePhotoOk = () => false; export const downloadNamePartsOk = () => false; export const playlistNumberModeOk = () => false; export const playlistNumberPatternOk = () => false;"
+                      ? "export const eqGainsOk = () => false; export const eqPresetsOk = () => false; export const hiddenShortcutsOk = () => false; export const matchLanguageOk = () => false; export const profilePhotoOk = () => false; export const downloadNamePartsOk = () => false; export const playlistNumberModeOk = () => false; export const playlistNumberPatternOk = () => false; export const downloadGroupingOk = () => false;"
                       : "module.exports = {};";
             return { contents, loader: "js" };
           });
