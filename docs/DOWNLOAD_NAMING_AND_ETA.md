@@ -350,8 +350,8 @@ Verified in the real app:
   `03. Heroes Tonight (feat. Johnning) - Janji [NCS Mix].mp3` and
   `04. Mortals (ft. Laura Brehm) - Warriyo [NCS Mix].mp3`.
 
-Screenshots captured from the real app during this run (kept in the test workspace under
-`docs/screenshots/download-naming-eta/`, and named in the mega PR description):
+Screenshots captured from the real app during this run (kept locally in the test workspace, not
+committed to the branch, and named in the mega PR description):
 
 - `01-settings-library-default.png`: Settings > Library default state.
 - `02-settings-number-at-start.png`: Start selected, numbered preview.
