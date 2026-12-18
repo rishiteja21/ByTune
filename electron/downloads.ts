@@ -34,7 +34,13 @@ import {
   type DownloadFormat,
   type Mp3Quality,
 } from "../src/lib/download-format";
-import { sanitizePlaylistFolderName } from "../src/lib/download-folders";
+import {
+  downloadGroupFolderName,
+  isDownloadGrouping,
+  normalizeDownloadGrouping,
+  sanitizePlaylistFolderName,
+  type DownloadGrouping,
+} from "../src/lib/download-folders";
 import {
   buildDownloadFilename,
   normalizeDownloadNameOptions,
@@ -70,6 +76,8 @@ const queue: {
   playlistFolder?: string;
   /** File name parts, order and playlist number choice for this download. */
   nameOptions: DownloadNameOptions;
+  /** Folder grouping choice for this download: off, artist, genre, album or playlist. */
+  downloadGrouping: DownloadGrouping;
 }[] = [];
 const state = new Map<string, QueueState>();
 const controllers = new Map<string, AbortController>();
@@ -347,7 +355,13 @@ export async function saveOriginalDownload(
   const safeExt = ext === ".webm" ? ".webm" : ".m4a";
   if (safeExt === ".m4a") {
     try {
-      await writeM4aTags(part, { title: track.title, artist: track.artist, album: track.album || undefined, cover });
+      await writeM4aTags(part, {
+        title: track.title,
+        artist: track.artist,
+        album: track.album || undefined,
+        genre: track.genre || undefined,
+        cover,
+      });
     } catch (err) {
       console.warn(`[bytune] download ${track.id}: tags not written:`, err instanceof Error ? err.message : err);
     }
@@ -375,12 +389,14 @@ export function enqueueDownload(
   format?: DownloadFormat,
   mp3Quality?: Mp3Quality,
   playlistFolder?: string,
-  nameOptions?: unknown
+  nameOptions?: unknown,
+  downloadGrouping?: unknown
 ): "queued" {
   if (resetTask) throw new Error("Downloads reset in progress");
   if (format !== undefined && !isDownloadFormat(format)) throw new Error("Invalid download format");
   if (mp3Quality !== undefined && !isMp3Quality(mp3Quality)) throw new Error("Invalid MP3 quality");
   if (playlistFolder !== undefined && typeof playlistFolder !== "string") throw new Error("Invalid playlist folder");
+  if (downloadGrouping !== undefined && !isDownloadGrouping(downloadGrouping)) throw new Error("Invalid download grouping");
   const clean = validateDownloadTrack(track);
   if (isDownloading(clean.id)) throw new Error("Already downloading this track");
   const dir = typeof dirOverride === "string" ? dirOverride : undefined;
@@ -394,6 +410,7 @@ export function enqueueDownload(
     mp3Quality: mp3Quality ?? DEFAULT_MP3_QUALITY,
     playlistFolder: playlistFolder === undefined ? undefined : sanitizePlaylistFolderName(playlistFolder),
     nameOptions: normalizeDownloadNameOptions(nameOptions ?? {}),
+    downloadGrouping: normalizeDownloadGrouping(downloadGrouping),
   });
   state.set(clean.id, { phase: "queued" });
   emit({ type: "queued", id: clean.id });
@@ -423,7 +440,7 @@ async function drain(): Promise<void> {
     const next = queue.shift();
     if (!next) break;
     active++;
-    const worker = runDownload(next.track, next.dir, next.maxKbps, next.exportCompat, next.format, next.mp3Quality, next.playlistFolder, next.nameOptions)
+    const worker = runDownload(next.track, next.dir, next.maxKbps, next.exportCompat, next.format, next.mp3Quality, next.playlistFolder, next.nameOptions, next.downloadGrouping)
       .catch((err: unknown) => {
         const reason = err instanceof Error ? err.message : String(err);
         if (reason !== "cancelled") {
@@ -445,6 +462,33 @@ async function drain(): Promise<void> {
   }
 }
 
+/** Apply safe folder segments one at a time under `baseDir`. */
+async function ensureDownloadFolder(baseDir: string, segments: string[]): Promise<string> {
+  let dir = baseDir;
+  for (const segment of segments) dir = await ensurePlaylistFolder(dir, segment);
+  return dir;
+}
+
+/** Folder segments for one download, preserving the old behavior when grouping is off. */
+function downloadFolderSegments(
+  grouping: DownloadGrouping,
+  track: Track,
+  playlistFolder: string | undefined,
+  nameOptions: DownloadNameOptions
+): string[] {
+  if (grouping === "off") return playlistFolder === undefined ? [] : [playlistFolder];
+  if (grouping === "playlist") {
+    const playlistName = nameOptions.playlistName?.trim() || playlistFolder;
+    const group = downloadGroupFolderName(track, "playlist", playlistName);
+    return group ? [group] : [];
+  }
+  const group = downloadGroupFolderName(track, grouping, nameOptions.playlistName);
+  const segments: string[] = [];
+  if (playlistFolder !== undefined) segments.push(playlistFolder);
+  if (group) segments.push(group);
+  return segments;
+}
+
 async function runDownload(
   track: Track,
   dirOverride: string | undefined,
@@ -453,7 +497,8 @@ async function runDownload(
   format: DownloadFormat,
   mp3Quality: Mp3Quality,
   playlistFolder: string | undefined,
-  nameOptions: DownloadNameOptions
+  nameOptions: DownloadNameOptions,
+  downloadGrouping: DownloadGrouping
 ): Promise<void> {
   const ctrl = new AbortController();
   controllers.set(track.id, ctrl);
@@ -467,7 +512,8 @@ async function runDownload(
     // Export compatible downloads only adds a copy in the Music library afterwards.
     const baseDir = dirOverride && dirOverride.trim() ? dirOverride : await defaultDownloadDir();
     checkCancelled();
-    const dir = playlistFolder === undefined ? baseDir : await ensurePlaylistFolder(baseDir, playlistFolder);
+    const segments = downloadFolderSegments(downloadGrouping, track, playlistFolder, nameOptions);
+    const dir = await ensureDownloadFolder(baseDir, segments);
     checkCancelled();
     await fs.promises.mkdir(dir, { recursive: true });
     checkCancelled();
@@ -477,7 +523,7 @@ async function runDownload(
       checkCancelled();
       try {
         const exportBase = exportDownloadDir();
-        const exportDir = playlistFolder === undefined ? exportBase : await ensurePlaylistFolder(exportBase, playlistFolder);
+        const exportDir = await ensureDownloadFolder(exportBase, segments);
         await fs.promises.mkdir(exportDir, { recursive: true });
         checkCancelled();
         if (path.resolve(exportDir) === path.resolve(dir)) return;
@@ -626,6 +672,7 @@ async function runDownload(
             title: track.title,
             artist: track.artist,
             album: track.album || undefined,
+            genre: track.genre || undefined,
             trackNumber: track.trackNumber,
             year: track.year,
             cover,
@@ -678,7 +725,13 @@ async function runDownload(
     if (ext === ".m4a") {
       try {
         const cover = await coverFor(track, ctrl.signal);
-        await writeM4aTags(part, { title: track.title, artist: track.artist, album: track.album || undefined, cover });
+        await writeM4aTags(part, {
+          title: track.title,
+          artist: track.artist,
+          album: track.album || undefined,
+          genre: track.genre || undefined,
+          cover,
+        });
       } catch (err) {
         console.warn(`[bytune] download ${track.id}: tags not written:`, err instanceof Error ? err.message : err);
       }
