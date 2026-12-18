@@ -81,6 +81,7 @@ import {
   MP3_QUALITY_LABEL,
   mp3QualitySummary,
 } from "../lib/download-format";
+import { DOWNLOAD_GROUPING_LABEL, DOWNLOAD_GROUPINGS } from "../lib/download-folders";
 import {
   buildDownloadFilename,
   DEFAULT_PLAYLIST_NUMBER_PATTERN,
@@ -772,6 +773,19 @@ export function LibraryPane() {
           note="Save playlist downloads in their own folder inside the download folder, named after the playlist. Single song downloads stay flat"
           toggle={{ checked: s.downloadPlaylistFolders, onChange: s.setDownloadPlaylistFolders }}
         />
+        <Row
+          icon={FolderTree}
+          title="Group downloads by"
+          note="Save downloads in folders by artist, genre, album or playlist. Missing values use Unknown buckets. Playlist folders stay the outer folder for artist, genre and album grouping"
+        >
+          <Choice
+            label="Group downloads by"
+            value={s.downloadGrouping}
+            options={DOWNLOAD_GROUPINGS}
+            labels={DOWNLOAD_GROUPING_LABEL}
+            onChange={s.setDownloadGrouping}
+          />
+        </Row>
         <DownloadNameRow />
         <PlaylistNumberRow />
         <Row
