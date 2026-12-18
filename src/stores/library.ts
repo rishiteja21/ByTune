@@ -7,6 +7,7 @@ import type { DeletionChange, DeletionSync } from "../lib/deletion-sync";
 import { activeSort, type PlaylistSort } from "../lib/playlistSort";
 import type { Track } from "../types";
 import type { DownloadFormat, Mp3Quality } from "../lib/download-format";
+import type { DownloadNameOptions } from "../lib/download-filenames";
 
 export interface Playlist {
   id: string;
@@ -79,8 +80,16 @@ export interface DownloadItem {
   /** The format and MP3 quality chosen for this download (settings default or a per-download override). */
   format?: DownloadFormat;
   mp3Quality?: Mp3Quality;
-  /** Raw playlist name for the per-playlist folder; used only while the setting is on and kept for retry. */
+  /** Raw playlist name: makes the per-playlist folder while the setting is on, and feeds playlist naming. Kept for retry. */
   playlistFolder?: string;
+  /** 1-based position in the playlist, only for playlist downloads. Kept for retry. */
+  playlistIndex?: number;
+  /** Number of downloadable tracks in that playlist. */
+  playlistTotal?: number;
+  /** Naming settings snapshot used for this download. Kept for retry. */
+  nameOptions?: DownloadNameOptions;
+  /** Real estimated seconds remaining while downloading; null when there is no real estimate. */
+  etaSeconds?: number | null;
   /** A saved file that needs attention, e.g. "Saved as M4A: MP3 conversion failed". */
   warning?: string;
 }

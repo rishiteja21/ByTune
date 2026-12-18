@@ -9,6 +9,7 @@ import type { UpdateState } from "./updater";
 import { version as appVersion } from "../package.json";
 import type { WindowActivity } from "../src/lib/windowActivity";
 import type { DownloadFormat, Mp3Quality } from "../src/lib/download-format";
+import type { DownloadNameOptions } from "../src/lib/download-filenames";
 
 // The PiP window loads this same preload but its scope requests are rejected
 // by design (main-window-only handler) — an eager invoke there would leave an
@@ -131,7 +132,7 @@ const api = {
   // Real native minimize (the window stays alive and restorable from the
   // Windows taskbar) — playback and the main window are untouched.
   pipMinimize: () => ipcRenderer.send("pip:minimize"),
-  /** the miniplayer's bar button: the compact bar, or back to the square */
+  /** Any compact bar button: the compact bar, or back to the square */
   pipSetCompact: (on: boolean) => ipcRenderer.send("pip:compact", on === true),
   pipShowMain: () => ipcRenderer.send("pip:show-main"),
   pipSendState: (snapshot: unknown) => ipcRenderer.send("pip:state", snapshot),
@@ -148,8 +149,8 @@ const api = {
   },
   onPipOpenChange: (cb: (open: boolean) => void): (() => void) => {
     const listener = (_e: unknown, open: boolean): void => cb(open);
-    ipcRenderer.on("pip:open-changed", listener as never);
-    return () => ipcRenderer.removeListener("pip:open-changed", listener as never);
+    ipcRenderer.on("pip:open-change", listener as never);
+    return () => ipcRenderer.removeListener("pip:open-change", listener as never);
   },
   onPipNeedState: (cb: () => void): (() => void) => {
     const listener = (): void => cb();
@@ -306,8 +307,8 @@ const api = {
   openPath: (p: string) => ipcRenderer.invoke("app:openPath", p),
 
   // Downloads
-  startDownload: (track: Track, dir?: string, quality?: string, exportCompat?: boolean, format?: DownloadFormat, mp3Quality?: Mp3Quality, playlistFolder?: string) =>
-    ipcRenderer.invoke("download:start", track, dir, quality, exportCompat, format, mp3Quality, playlistFolder),
+  startDownload: (track: Track, dir?: string, quality?: string, exportCompat?: boolean, format?: DownloadFormat, mp3Quality?: Mp3Quality, playlistFolder?: string, nameOptions?: DownloadNameOptions) =>
+    ipcRenderer.invoke("download:start", track, dir, quality, exportCompat, format, mp3Quality, playlistFolder, nameOptions),
   cancelDownload: (id: string) => ipcRenderer.invoke("download:cancel", id),
   downloadQueue: () => ipcRenderer.invoke("download:queue"),
   onDownloadEvent: (cb: (e: {
@@ -318,6 +319,7 @@ const api = {
     path?: string;
     reason?: string;
     stage?: "downloading" | "converting";
+    etaSeconds?: number | null;
   }) => void): (() => void) => {
     const listener = (_e: unknown, ev: { type: string; id: string }): void => cb(ev);
     ipcRenderer.on("download:event", listener as never);
