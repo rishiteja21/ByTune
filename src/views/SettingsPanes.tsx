@@ -460,6 +460,7 @@ function DownloadNameRow() {
     parts: active,
     playlistNumberMode: "off",
     playlistNumberPattern: s.playlistNumberPattern,
+    playlistName: DOWNLOAD_NAME_PREVIEW_PLAYLIST,
   })}.mp3`;
   return (
     <Row
