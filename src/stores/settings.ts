@@ -13,6 +13,18 @@ import {
 } from "../lib/download-format";
 
 export type { DownloadFormat, Mp3Quality } from "../lib/download-format";
+import {
+  DEFAULT_DOWNLOAD_NAME_PARTS,
+  DEFAULT_PLAYLIST_NUMBER_MODE,
+  DEFAULT_PLAYLIST_NUMBER_PATTERN,
+  normalizeDownloadNameParts,
+  normalizePlaylistNumberMode,
+  normalizePlaylistNumberPattern,
+  type DownloadNamePart,
+  type PlaylistNumberMode,
+} from "../lib/download-filenames";
+
+export type { DownloadNamePart, PlaylistNumberMode } from "../lib/download-filenames";
 export type StreamQuality = "low" | "medium" | "high" | "lossless";
 export type DownloadQuality = "standard" | "high" | "lossless";
 
@@ -56,6 +68,12 @@ interface SettingsState {
   mp3Quality: Mp3Quality;
   /** Save playlist downloads in a folder named after the playlist inside the download folder. */
   downloadPlaylistFolders: boolean;
+  /** Which parts go in a saved file name, in order. The default keeps `Artist - Title`. */
+  downloadNameParts: DownloadNamePart[];
+  /** Where a playlist track number goes in a playlist file name. Off by default. */
+  playlistNumberMode: PlaylistNumberMode;
+  /** Custom pattern for playlist track numbers: tokens {number}, {artist}, {title}, {genre}, {playlist}. */
+  playlistNumberPattern: string;
   exportDownloads: boolean;
 
   /* Playback */
@@ -117,6 +135,9 @@ interface SettingsState {
   setDownloadFormat(format: DownloadFormat): void;
   setMp3Quality(quality: Mp3Quality): void;
   setDownloadPlaylistFolders(v: boolean): void;
+  setDownloadNameParts(parts: DownloadNamePart[]): void;
+  setPlaylistNumberMode(mode: PlaylistNumberMode): void;
+  setPlaylistNumberPattern(pattern: string): void;
   setExportDownloads(v: boolean): void;
   setStreamingQuality(q: StreamQuality): void;
   setCrossfadeSeconds(v: number): void;
@@ -160,6 +181,9 @@ export const useSettings = create<SettingsState>()(
       downloadFormat: DEFAULT_DOWNLOAD_FORMAT,
       mp3Quality: DEFAULT_MP3_QUALITY,
       downloadPlaylistFolders: false,
+      downloadNameParts: [...DEFAULT_DOWNLOAD_NAME_PARTS],
+      playlistNumberMode: DEFAULT_PLAYLIST_NUMBER_MODE,
+      playlistNumberPattern: DEFAULT_PLAYLIST_NUMBER_PATTERN,
       exportDownloads: false,
 
       streamingQuality: "high",
@@ -204,6 +228,9 @@ export const useSettings = create<SettingsState>()(
       setDownloadFormat: (downloadFormat) => set({ downloadFormat: normalizeDownloadFormat(downloadFormat) }),
       setMp3Quality: (mp3Quality) => set({ mp3Quality: normalizeMp3Quality(mp3Quality) }),
       setDownloadPlaylistFolders: (downloadPlaylistFolders) => set({ downloadPlaylistFolders: downloadPlaylistFolders === true }),
+      setDownloadNameParts: (downloadNameParts) => set({ downloadNameParts: normalizeDownloadNameParts(downloadNameParts) }),
+      setPlaylistNumberMode: (playlistNumberMode) => set({ playlistNumberMode: normalizePlaylistNumberMode(playlistNumberMode) }),
+      setPlaylistNumberPattern: (playlistNumberPattern) => set({ playlistNumberPattern: normalizePlaylistNumberPattern(playlistNumberPattern) }),
       setExportDownloads: (exportDownloads) => set({ exportDownloads }),
       setStreamingQuality: (streamingQuality) => set({ streamingQuality }),
       setCrossfadeSeconds: (crossfadeSeconds) => set({ crossfadeSeconds }),

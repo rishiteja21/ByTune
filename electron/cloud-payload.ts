@@ -1,6 +1,15 @@
 import { SYNCED_STORES } from "../src/lib/config";
 import { artworkUrlOk } from "../src/lib/artwork";
-import { eqGainsOk, eqPresetsOk, hiddenShortcutsOk, matchLanguageOk, profilePhotoOk } from "./backup-transfer";
+import {
+  downloadNamePartsOk,
+  eqGainsOk,
+  eqPresetsOk,
+  hiddenShortcutsOk,
+  matchLanguageOk,
+  playlistNumberModeOk,
+  playlistNumberPatternOk,
+  profilePhotoOk,
+} from "./backup-transfer";
 import { DEVICE_SETTINGS_FIELDS } from "./sync-merge";
 
 export const MAX_CLOUD_PAYLOAD_BYTES = 8 * 1024 * 1024;
@@ -232,6 +241,12 @@ export function validateCloudPayload(name: string, payload: unknown): boolean {
         if (typeof v !== "string" || !["128", "192", "256", "320", "v0", "v2"].includes(v)) { delete state[key]; sanitized = true; }
       } else if (key === "downloadPlaylistFolders") {
         if (typeof v !== "boolean") { delete state[key]; sanitized = true; }
+      } else if (key === "downloadNameParts") {
+        if (!downloadNamePartsOk(v)) { delete state[key]; sanitized = true; }
+      } else if (key === "playlistNumberMode") {
+        if (!playlistNumberModeOk(v)) { delete state[key]; sanitized = true; }
+      } else if (key === "playlistNumberPattern") {
+        if (!playlistNumberPatternOk(v)) { delete state[key]; sanitized = true; }
       } else if (key === "crossfadeSeconds" || key === "playbackSpeed") {
         if (typeof v !== "number" || !Number.isFinite(v) || v < 0 || v > (key === "playbackSpeed" ? 2 : 30)) { delete state[key]; sanitized = true; }
       } else if (key === "eqGains") {
