@@ -122,336 +122,8 @@ import { EQ_RANGE, eqY } from "../lib/eqScale";
 import brandLogo from "../assets/brand/bytune-logo.svg";
 import brandText from "../assets/brand/bytune-Text.svg";
 
-type Glyph = React.ComponentType<{ className?: string }>;
-
-/** The account card's tile and photo shadows (index.css .st-id-tile, .st-id-avatar), drawn without rings (components/SoftShadow). */
-const ID_TILE_SHADOW = [{ x: 0, y: 6, blur: 18, alpha: 0.4 }];
-const AVATAR_SHADOW = [{ x: 0, y: 10, blur: 26, alpha: 0.4 }];
-
-/* ============================================================ categories */
-
-const CATEGORIES = [
-  { id: "account", label: "Account", icon: UserRound, lede: "Your name, your backup and the services you've connected" },
-  { id: "playback", label: "Playback", icon: CirclePlay, lede: "How songs start, end and follow each other" },
-  { id: "sound", label: "Sound", icon: AudioLines, lede: "Quality, loudness, where it plays and how it's shaped" },
-  { id: "lyrics", label: "Lyrics", icon: MicVocal, lede: "How lyrics follow the song" },
-  { id: "display", label: "Display", icon: Palette, lede: "Layout, motion, glass and how covers show" },
-  { id: "library", label: "Library", icon: Library, lede: "Your music folders and downloads" },
-  { id: "data", label: "Your data", icon: Database, lede: "Your listening, your backups and a fresh start" },
-  { id: "about", label: "About", icon: Info, lede: "The version you're running and where ByTune lives" },
-] as const;
-type CategoryId = (typeof CATEGORIES)[number]["id"];
-
-const isCategory = (id: string | undefined): id is CategoryId => CATEGORIES.some((c) => c.id === id);
-const indexOf = (id: CategoryId): number => CATEGORIES.findIndex((c) => c.id === id);
-
-/* ============================================================ the pieces */
-
-/** A group of rows in a card: a short title over it, a note under it. The search reads data-setting-*. */
-function Group({ title, note, children }: { title?: string; note?: ReactNode; children: ReactNode }) {
-  return (
-    <section data-setting-group className="st-group">
-      {title && (
-        <h3 data-setting-header className="st-group-title">
-          {title}
-        </h3>
-      )}
-      <div className="st-card">{children}</div>
-      {note && <p className="st-note">{note}</p>}
-    </section>
-  );
-}
-
-/**
- * One setting: a glyph tile, its name and what it does, and its control on the right.
- * - `toggle`: a switch; the whole row flips it (the switch is what the keyboard reaches).
- * - `onClick`: the row itself is the control (a page, a picker, a folder dialog), reachable by Tab
- *   and pressed with Enter or Space.
- * - `children` sit under the text, in its column (a slider, a choice); `wide` spans the whole row.
- */
-function Row({
-  icon: Icon,
-  title,
-  note,
-  badge,
-  toggle,
-  onClick,
-  onPointerDown,
-  control,
-  children,
-  wide,
-  disabled,
-  danger,
-}: {
-  icon: Glyph;
-  title: string;
-  note?: ReactNode;
-  badge?: string;
-  toggle?: { checked: boolean; onChange: (v: boolean) => void; disabled?: boolean };
-  onClick?: (row: HTMLElement) => void;
-  /** pickers keep an open menu alive until the click, so the same row closes it again */
-  onPointerDown?: (e: React.PointerEvent) => void;
-  control?: ReactNode;
-  children?: ReactNode;
-  wide?: ReactNode;
-  disabled?: boolean;
-  danger?: boolean;
-}) {
-  const off = disabled || toggle?.disabled;
-  const press = onClick && !disabled ? onClick : undefined;
-  const flip = toggle && !off ? () => toggle.onChange(!toggle.checked) : undefined;
-  const stop = (e: React.MouseEvent): void => e.stopPropagation();
-  return (
-    <div
-      data-setting-row
-      role={press ? "button" : undefined}
-      tabIndex={press ? 0 : undefined}
-      aria-disabled={disabled || undefined}
-      onPointerDown={onPointerDown}
-      onClick={press ? (e) => press(e.currentTarget) : flip}
-      onKeyDown={
-        press
-          ? (e) => {
-              if ((e.key === "Enter" || e.key === " ") && e.target === e.currentTarget) {
-                e.preventDefault();
-                press(e.currentTarget);
-              }
-            }
-          : undefined
-      }
-      className={`st-row${press || flip ? " is-action" : ""}${off ? " is-off" : ""}${danger ? " is-danger" : ""}`}
-    >
-      <span className="st-row-icon" aria-hidden>
-        <Icon className="w-[18px] h-[18px]" />
-      </span>
-      <div className="st-row-text">
-        <div className="st-row-title">
-          <span className="truncate">{title}</span>
-          {badge && <span className="st-badge">{badge}</span>}
-        </div>
-        {note && <div className="st-row-note">{note}</div>}
-      </div>
-      {(control || toggle) && (
-        <div className="st-row-control">
-          {control}
-          {toggle && <Switch checked={toggle.checked} onChange={toggle.onChange} disabled={off} label={title} />}
-        </div>
-      )}
-      {children && (
-        <div className="st-row-body" onClick={stop}>
-          {children}
-        </div>
-      )}
-      {wide && (
-        <div className="st-row-wide" onClick={stop}>
-          {wide}
-        </div>
-      )}
-    </div>
-  );
-}
-
-/** A small button: plain, the page's one white one, or a danger one. */
-function Button({
-  kind = "plain",
-  children,
-  onClick,
-  disabled,
-}: {
-  kind?: "plain" | "primary" | "danger";
-  children: ReactNode;
-  onClick: () => void;
-  disabled?: boolean;
-}) {
-  return (
-    <button
-      type="button"
-      disabled={disabled}
-      onClick={(e) => {
-        e.stopPropagation();
-        onClick();
-      }}
-      className={`st-btn${kind === "primary" ? " is-primary" : kind === "danger" ? " is-danger" : ""}`}
-    >
-      {children}
-    </button>
-  );
-}
-
-/** A picker's current value, with the up-down chevrons that say it opens a list. */
-function Pick({ children }: { children: ReactNode }) {
-  return (
-    <span className="st-pick">
-      <span className="truncate">{children}</span>
-      <ChevronsUpDown className="w-4 h-4 shrink-0" />
-    </span>
-  );
-}
-
-/** A few options side by side; the thumb slides to the one picked. Arrow keys move along it. */
-function Choice<T extends string>({
-  label,
-  value,
-  options,
-  labels,
-  onChange,
-}: {
-  label: string;
-  value: T;
-  options: readonly T[];
-  labels: Record<T, string>;
-  onChange: (v: T) => void;
-}) {
-  const at = Math.max(0, options.indexOf(value));
-  const refs = useRef<Array<HTMLButtonElement | null>>([]);
-  const go = (k: number): void => {
-    const to = (k + options.length) % options.length;
-    onChange(options[to]);
-    refs.current[to]?.focus();
-  };
-  return (
-    <div role="radiogroup" aria-label={label} className="st-choice" style={{ ["--n" as string]: options.length, ["--i" as string]: at } as CSSProperties}>
-      <span aria-hidden className="st-choice-thumb" />
-      {options.map((o, k) => (
-        <button
-          key={o}
-          ref={(el) => {
-            refs.current[k] = el;
-          }}
-          type="button"
-          role="radio"
-          aria-checked={k === at}
-          tabIndex={k === at ? 0 : -1}
-          onClick={() => onChange(o)}
-          onKeyDown={(e) => {
-            if (e.key === "ArrowRight" || e.key === "ArrowDown") {
-              e.preventDefault();
-              go(k + 1);
-            } else if (e.key === "ArrowLeft" || e.key === "ArrowUp") {
-              e.preventDefault();
-              go(k - 1);
-            }
-          }}
-          className="st-choice-option"
-        >
-          {labels[o]}
-        </button>
-      ))}
-    </div>
-  );
-}
-
-/** Thumb width of the .slider CSS: the fill ends exactly at the thumb's centre (the native input
-    insets the thumb by half its width at both ends of the range). */
-const SLIDER_THUMB_PX = 13;
-
-/** A slider under a row's text: the stops it rests on ruled under the bar (one every `step`, taller
-    every `major`, tallest at `origin`, the one it's on lit), then what its two ends mean. The bar fills
-    from `origin` to the thumb: the low end, or the middle of a two-sided slider. */
-function Range({
-  label,
-  valueText,
-  min,
-  max,
-  step,
-  value,
-  onChange,
-  ends,
-  disabled,
-  origin = min,
-  major,
-}: {
-  label: string;
-  valueText: string;
-  min: number;
-  max: number;
-  step: number;
-  value: number;
-  onChange: (v: number) => void;
-  ends: [string, string];
-  disabled?: boolean;
-  origin?: number;
-  major: number;
-}) {
-  // A value's place on the bar: where the native thumb's centre is, half a thumb in from either end.
-  const at = (v: number): string => {
-    const f = max > min ? Math.min(1, Math.max(0, (v - min) / (max - min))) : 0;
-    return `calc((100% - ${SLIDER_THUMB_PX}px) * ${f} + ${SLIDER_THUMB_PX / 2}px)`;
-  };
-  const lo = Math.min(origin, value);
-  const near = (a: number, b: number): boolean => Math.abs(a - b) < step / 2;
-  const stops = Array.from({ length: Math.round((max - min) / step) + 1 }, (_, k) => Math.round((min + k * step) * 1000) / 1000);
-  const kind = (v: number): string =>
-    near(v, origin) ? "is-origin" : Math.abs(v / major - Math.round(v / major)) < 1e-6 ? "is-major" : "";
-  return (
-    <div className="st-range">
-      <input
-        type="range"
-        min={min}
-        max={max}
-        step={step}
-        value={value}
-        disabled={disabled}
-        aria-label={label}
-        aria-valuetext={valueText}
-        onChange={(e) => onChange(Number(e.target.value))}
-        className="slider slider-dot"
-        style={{ "--from": lo <= min ? "0%" : at(lo), "--fill": at(Math.max(origin, value)) } as CSSProperties}
-      />
-      <div className="st-range-marks" aria-hidden>
-        {stops.map((v) => (
-          <i key={v} className={`${kind(v)}${near(v, value) ? " is-on" : ""}`.trim() || undefined} style={{ left: at(v) }} />
-        ))}
-      </div>
-      <div className="st-range-ends" aria-hidden>
-        <span>{ends[0]}</span>
-        <span>{ends[1]}</span>
-      </div>
-    </div>
-  );
-}
-
-/** A slider's reading beside its row's title, always as wide as its widest values (`widest`), so the
-    text next to it never re-wraps, and the row never changes height, while the slider moves. */
-function Reading({ text, widest }: { text: string; widest: string[] }) {
-  return (
-    <span className="st-reading">
-      {widest.map((w) => (
-        <span key={w} aria-hidden className="st-value st-reading-size">
-          {w}
-        </span>
-      ))}
-      <span className="st-value">{text}</span>
-    </span>
-  );
-}
-
-/** The list for a picker: one choice per option, the current one checked; picking one commits it. */
-function choiceMenu<T extends string>(order: readonly T[], labels: Record<T, string>, current: T, onPick: (q: T) => void): MenuItem[] {
-  return order.map((q) => ({
-    label: labels[q],
-    checked: q === current,
-    action: () => onPick(q),
-  }));
-}
-
-/** Where a picker's list opens: right-aligned under its value. */
-function menuAnchor(row: HTMLElement): DOMRect {
-  return (row.querySelector<HTMLElement>(".st-pick") ?? row).getBoundingClientRect();
-}
-
-/** Opens a picker's list, or closes it when one is already open. Same contract as the playbar "+":
-    the row's pointerdown keeps an open menu alive until this click, so the click itself can close it. */
-function toggleMenuAt(row: HTMLElement, items: MenuItem[]): void {
-  const ui = useUI.getState();
-  if (ui.contextMenu) {
-    ui.closeContextMenu();
-    return;
-  }
-  const rect = menuAnchor(row);
-  ui.openContextMenu(rect.right, rect.bottom + 6, items, { alignRight: true });
-}
-const keepMenu = (e: React.PointerEvent): void => e.stopPropagation();
+import { CATEGORIES, ID_TILE_SHADOW, AVATAR_SHADOW, Group, Row, Button, Pick, Choice, Range, Reading, choiceMenu, menuAnchor, toggleMenuAt, keepMenu, isCategory, indexOf, type CategoryId } from "./SettingsKit";
+import { Equalizer, LyricsPane, DisplayPane, LibraryPane, DataPane, AboutPane } from "./SettingsPanes";
 
 /* ============================================================ account */
 
@@ -1038,13 +710,202 @@ function OutputDevice() {
   );
 }
 
-const EQ_PRESETS: Record<string, number[]> = {
-  Flat: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
-  Bass: [6, 5, 4, 2, 0, 0, 0, 0, 0, 0],
-  Treble: [0, 0, 0, 0, 0, 1, 2, 4, 5, 6],
-  Vocal: [-2, -2, -1, 0, 2, 4, 4, 2, 0, -1],
-  Loudness: [5, 4, 2, 0, -1, -1, 0, 2, 4, 5],
+/* ============================================================ view */
+
+
+const PANES: Record<CategoryId, () => ReactNode> = {
+  account: () => <AccountPane />,
+  playback: () => <PlaybackPane />,
+  sound: () => <SoundPane />,
+  lyrics: () => <LyricsPane />,
+  display: () => <DisplayPane />,
+  library: () => <LibraryPane />,
+  data: () => <DataPane />,
+  about: () => <AboutPane />,
 };
 
-const bandLabel = (hz: number): string => (hz >= 1000 ? `${hz / 1000}k` : String(hz));
-const dB = (g: number): string => `${g > 0 ? "+" : ""}${g} dB`;
+/* ============================================================ view */
+
+export function SettingsView() {
+  const param = useUI((s) => s.view.param);
+  const active: CategoryId = isCategory(param) ? param : "account";
+  const [filter, setFilter] = useState("");
+  const q = filter.trim();
+  const rootRef = useRef<HTMLDivElement>(null);
+  const navRef = useRef<HTMLElement>(null);
+  // Which way the step went, for the pane's entrance: down the list rises, up the list drops.
+  const last = useRef(active);
+  const up = indexOf(active) < indexOf(last.current);
+  useEffect(() => {
+    last.current = active;
+  }, [active]);
+  const category = CATEGORIES[indexOf(active)];
+
+  const pick = (id: CategoryId): void => {
+    setFilter("");
+    useUI.getState().replaceView({ name: "settings", param: id });
+  };
+
+  // The light under the category you're in: placed from the button's own box, so it slides between
+  // categories in the rail and along the strip on a narrow page alike. It arrives without sliding the
+  // first time.
+  const [light, setLight] = useState<{ x: number; y: number; w: number; h: number } | null>(null);
+  const [lightMoves, setLightMoves] = useState(false);
+  useLayoutEffect(() => {
+    const nav = navRef.current;
+    if (!nav) return;
+    const place = (): void => {
+      const el = nav.querySelector<HTMLElement>(`[data-cat="${active}"]`);
+      if (!el) return;
+      const next = { x: el.offsetLeft, y: el.offsetTop, w: el.offsetWidth, h: el.offsetHeight };
+      setLight((prev) => (prev && prev.x === next.x && prev.y === next.y && prev.w === next.w && prev.h === next.h ? prev : next));
+      // On a narrow page the categories scroll sideways: keep the current one in view.
+      if (nav.scrollWidth > nav.clientWidth) {
+        const left = el.offsetLeft - 8;
+        const right = el.offsetLeft + el.offsetWidth + 8;
+        if (left < nav.scrollLeft) nav.scrollLeft = left;
+        else if (right > nav.scrollLeft + nav.clientWidth) nav.scrollLeft = right - nav.clientWidth;
+      }
+    };
+    place();
+    if (typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(place);
+    ro.observe(nav);
+    return () => ro.disconnect();
+  }, [active]);
+  useEffect(() => {
+    if (!light || lightMoves) return;
+    const id = window.requestAnimationFrame(() => setLightMoves(true));
+    return () => window.cancelAnimationFrame(id);
+  }, [light, lightMoves]);
+
+  // Search: every category's rows are on the page; show the rows whose words match (a category's or a
+  // group's title shows all of it), after every render so conditional rows follow. Inline display,
+  // not [hidden]: utility display classes outrank [hidden].
+  useLayoutEffect(() => {
+    const root = rootRef.current;
+    if (!root || !q) return;
+    const ql = q.toLowerCase();
+    const hits = (el: Element | null): boolean => !!el && (el.textContent ?? "").toLowerCase().includes(ql);
+    const show = (el: HTMLElement, on: boolean): void => {
+      el.style.display = on ? "" : "none";
+    };
+    let any = false;
+    root.querySelectorAll<HTMLElement>("[data-setting-category]").forEach((cat) => {
+      const whole = hits(cat.querySelector("[data-setting-category-title]"));
+      let anyGroup = false;
+      cat.querySelectorAll<HTMLElement>("[data-setting-group]").forEach((group) => {
+        const rows = [...group.querySelectorAll<HTMLElement>("[data-setting-row]")];
+        const all = whole || hits(group.querySelector("[data-setting-header]"));
+        let anyRow = false;
+        for (const row of rows) {
+          const on = all || hits(row);
+          show(row, on);
+          anyRow ||= on;
+        }
+        const on = rows.length ? anyRow : all || hits(group);
+        show(group, on);
+        anyGroup ||= on;
+      });
+      show(cat, anyGroup);
+      any ||= anyGroup;
+    });
+    const empty = root.querySelector<HTMLElement>("[data-settings-empty]");
+    if (empty) show(empty, !any);
+  });
+
+  const onNavKey = (e: React.KeyboardEvent): void => {
+    const step = e.key === "ArrowDown" || e.key === "ArrowRight" ? 1 : e.key === "ArrowUp" || e.key === "ArrowLeft" ? -1 : 0;
+    if (!step) return;
+    const from = (e.target as HTMLElement).closest<HTMLElement>("[data-cat]")?.dataset.cat;
+    if (!isCategory(from)) return;
+    e.preventDefault();
+    const next = CATEGORIES[(indexOf(from) + step + CATEGORIES.length) % CATEGORIES.length].id;
+    pick(next);
+    navRef.current?.querySelector<HTMLElement>(`[data-cat="${next}"]`)?.focus();
+  };
+
+  return (
+    <div ref={rootRef} className={`st-wrap${q ? " st-searching" : ""}`}>
+      <div className="st-layout">
+        <aside className="st-rail">
+          <h1 className="st-title">Settings</h1>
+          <div className="st-search">
+            <Search aria-hidden className="w-4 h-4" />
+            <input
+              id="settings-filter"
+              value={filter}
+              onChange={(e) => setFilter(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Escape" && filter) {
+                  e.stopPropagation();
+                  setFilter("");
+                }
+              }}
+              placeholder="Search settings"
+              aria-label="Search settings"
+              autoComplete="off"
+              spellCheck={false}
+            />
+            {filter && (
+              <button type="button" aria-label="Clear search" onClick={() => setFilter("")} className="st-search-clear">
+                <X className="w-4 h-4" />
+              </button>
+            )}
+          </div>
+          <nav ref={navRef} aria-label="Settings categories" className="st-nav" onKeyDown={onNavKey}>
+            <span
+              aria-hidden
+              className={`st-nav-light${lightMoves ? " is-moving" : ""}${q || !light ? " is-hidden" : ""}`}
+              style={
+                light
+                  ? ({ "--x": `${light.x}px`, "--y": `${light.y}px`, "--w": `${light.w}px`, "--h": `${light.h}px` } as CSSProperties)
+                  : undefined
+              }
+            />
+            {CATEGORIES.map((c) => (
+              <button
+                key={c.id}
+                type="button"
+                data-cat={c.id}
+                aria-current={!q && c.id === active ? "page" : undefined}
+                onClick={() => pick(c.id)}
+                className="st-nav-item"
+              >
+                <c.icon aria-hidden className="w-[18px] h-[18px]" />
+                <span>{c.label}</span>
+              </button>
+            ))}
+          </nav>
+        </aside>
+
+        <div className="st-main">
+          {q ? (
+            <div className="st-results">
+              {CATEGORIES.map((c) => (
+                <section key={c.id} data-setting-category className="st-result">
+                  <h2 data-setting-category-title="st-result-title">
+                    {c.label}
+                  </h2>
+                  {PANES[c.id]()}
+                </section>
+              ))}
+              <p data-settings-empty style={{ display: "none" }} className="st-empty">
+                No settings match “{q}”
+              </p>
+            </div>
+          ) : (
+            <div key={active} className={`st-pane${up ? " is-up" : ""}`}>
+              <header className="st-pane-head">
+                <h2 className="st-pane-title">{category.label}</h2>
+                <p className="st-pane-lede">{category.lede}</p>
+              </header>
+              {PANES[active]()}
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
