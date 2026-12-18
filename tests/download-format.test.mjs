@@ -115,7 +115,7 @@ test("cloud payload validation keeps valid new settings and strips bad values an
             const name = a.path.replace(/^.*\//, "").replace(/\.ts$/, "");
             const contents =
               name === "config"
-                ? "export const SYNCED_STORES = ['library','settings','player','recent-searches'];";
+                ? "export const SYNCED_STORES = ['library','settings','player','recent-searches'];"
                 : name === "sync-merge"
                   ? `export const DEVICE_SETTINGS_FIELDS = ${JSON.stringify(DEVICE_SETTINGS_FIELDS)};`
                   : name === "artwork"
