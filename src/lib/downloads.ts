@@ -6,6 +6,7 @@ import type { Track } from "../types";
 import { requireBridge } from "./bridge";
 import { staleDownloadIds } from "./download-reconcile";
 import { normalizeDownloadFormat, normalizeMp3Quality, type DownloadFormat, type Mp3Quality } from "./download-format";
+import { normalizeDownloadGrouping } from "./download-folders";
 import { normalizeDownloadNameOptions, type DownloadNameOptions } from "./download-filenames";
 
 /** Per-download format and MP3 quality choice; omitted fields use the saved settings. */
@@ -81,6 +82,8 @@ export async function startDownload(track: Track, dirOverride?: string, choice?:
   const playlistFolder = s.downloadPlaylistFolders ? playlistContext : undefined;
   const playlistIndex = choice?.playlistIndex ?? prior?.playlistIndex;
   const playlistTotal = choice?.playlistTotal ?? prior?.playlistTotal;
+  // A failed row retry keeps its grouping snapshot; new downloads and forced redownloads use the setting.
+  const downloadGrouping = normalizeDownloadGrouping(prior?.downloadGrouping ?? s.downloadGrouping);
   // A retry of a failed row keeps the naming it was asked for; a new download
   // snapshots the current settings and the playlist context.
   const nameOptions: DownloadNameOptions =
@@ -109,6 +112,7 @@ export async function startDownload(track: Track, dirOverride?: string, choice?:
     playlistIndex: playlistContext ? playlistIndex : undefined,
     playlistTotal: playlistContext ? playlistTotal : undefined,
     nameOptions,
+    downloadGrouping,
     etaSeconds: null,
     warning: undefined,
   });
@@ -116,7 +120,7 @@ export async function startDownload(track: Track, dirOverride?: string, choice?:
   try {
     const dir = dirOverride ?? s.downloadDir ?? undefined;
     // The main process queues it; lifecycle arrives over download:event.
-    await requireBridge().startDownload(track, dir, s.downloadQuality, s.exportDownloads, format, mp3Quality, playlistFolder, nameOptions);
+    await requireBridge().startDownload(track, dir, s.downloadQuality, s.exportDownloads, format, mp3Quality, playlistFolder, nameOptions, downloadGrouping);
   } catch (err) {
     useLibrary.getState().patchDownload(track.id, { status: "failed", progress: 0, stage: undefined, etaSeconds: null });
     useUI.getState().toast(

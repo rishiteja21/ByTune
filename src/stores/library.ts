@@ -7,6 +7,7 @@ import type { DeletionChange, DeletionSync } from "../lib/deletion-sync";
 import { activeSort, type PlaylistSort } from "../lib/playlistSort";
 import type { Track } from "../types";
 import type { DownloadFormat, Mp3Quality } from "../lib/download-format";
+import type { DownloadGrouping } from "../lib/download-folders";
 import type { DownloadNameOptions } from "../lib/download-filenames";
 
 export interface Playlist {
@@ -88,6 +89,8 @@ export interface DownloadItem {
   playlistTotal?: number;
   /** Naming settings snapshot used for this download. Kept for retry. */
   nameOptions?: DownloadNameOptions;
+  /** Folder grouping choice used for this download. Kept for retry. */
+  downloadGrouping?: DownloadGrouping;
   /** Real estimated seconds remaining while downloading; null when there is no real estimate. */
   etaSeconds?: number | null;
   /** A saved file that needs attention, e.g. "Saved as M4A: MP3 conversion failed". */

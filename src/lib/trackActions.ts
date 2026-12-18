@@ -30,12 +30,13 @@ import { usePlayer } from "../stores/player";
 import { useUI, type MenuItem } from "../stores/ui";
 import type { BrowseItem, Track } from "../types";
 
-export function trackMenuItems(track: Track): MenuItem[] {
+export function trackMenuItems(track: Track, playlistName?: string): MenuItem[] {
   const lib = useLibrary.getState();
   const ui = useUI.getState();
   const liked = lib.isLiked(track.id);
   const dl = lib.downloads[track.id];
   const done = dl?.status === "done";
+  const playlistChoice = playlistName?.trim() ? { playlistFolder: playlistName } : undefined;
 
   const items: MenuItem[] = [
     {
@@ -119,7 +120,7 @@ export function trackMenuItems(track: Track): MenuItem[] {
         if (done && dl?.path) {
           requireReveal(dl.path);
         } else {
-          void startDownload(track);
+          void startDownload(track, undefined, playlistChoice);
         }
       },
     });
@@ -133,18 +134,18 @@ export function trackMenuItems(track: Track): MenuItem[] {
           {
             label: "M4A",
             checked: settings.downloadFormat === "m4a",
-            action: () => void startDownload(track, undefined, { format: "m4a" }),
+            action: () => void startDownload(track, undefined, { ...playlistChoice, format: "m4a" }),
           },
           {
             label: `MP3 (${MP3_QUALITY_LABEL[settings.mp3Quality]})`,
             checked: settings.downloadFormat === "mp3",
-            action: () => void startDownload(track, undefined, { format: "mp3" }),
+            action: () => void startDownload(track, undefined, { ...playlistChoice, format: "mp3" }),
           },
           { label: "MP3 bitrate", header: true, separatorBefore: true },
           ...MP3_QUALITIES.map((quality): MenuItem => ({
             label: MP3_QUALITY_LABEL[quality],
             checked: settings.downloadFormat === "mp3" && settings.mp3Quality === quality,
-            action: () => void startDownload(track, undefined, { format: "mp3", mp3Quality: quality }),
+                          action: () => void startDownload(track, undefined, { ...playlistChoice, format: "mp3", mp3Quality: quality }),
           })),
         ],
       });
@@ -202,7 +203,7 @@ export function playlistMenuItems(playlist: Playlist, track: Track): MenuItem[] 
         useUI.getState().toast("Removed from playlist");
       },
     },
-    ...trackMenuItems(track),
+    ...trackMenuItems(track, playlist.name),
   ];
 }
 
