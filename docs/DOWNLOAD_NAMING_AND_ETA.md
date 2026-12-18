@@ -69,7 +69,8 @@ Preview: Aurora Skies - Horizon.mp3
 ```
 
 The preview uses the current parts and order, with the playlist number turned off so it shows
-only the part selection and order.
+only the part selection and order. When the Playlist name part is on, the preview uses the sample
+playlist `Road Trip Mix`, for example `Preview: Aurora Skies - Horizon - Road Trip Mix.mp3`.
 
 ### Genre note
 
@@ -350,7 +351,7 @@ Verified in the real app:
   `04. Mortals (ft. Laura Brehm) - Warriyo [NCS Mix].mp3`.
 
 Screenshots captured from the real app during this run (kept in the test workspace under
-`docs/screenshots/download-naming-eta/`, and linked from the mega PR):
+`docs/screenshots/download-naming-eta/`, and named in the mega PR description):
 
 - `01-settings-library-default.png`: Settings > Library default state.
 - `02-settings-number-at-start.png`: Start selected, numbered preview.
@@ -380,8 +381,9 @@ after that run. The four Settings screenshots (01, 02, 07, 09) were then recaptu
 
 ## Windows installer build
 
-A new Windows x64 NSIS installer was built in the workspace from this tree after the final
-checks:
+A new Windows x64 NSIS installer was built in the workspace from the feature tree. A later
+behaviour-identical main process wrapper and test harness cleanup was not packaged, so the
+installer matches the same app behaviour:
 
 - Path: `release/ByTune-Setup.exe` (not committed to git).
 - Size: 140,124,623 bytes.
