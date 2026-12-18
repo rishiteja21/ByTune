@@ -4,6 +4,9 @@ Issue #50 fixes the folder used by playlist downloads and adds two downloads act
 Clear all in the Downloads view and Redownload for a playlist that is already saved. It builds
 on the playlist folders work from issue #48 and the native MP3 downloads from issue #25.
 
+Download file name format settings, playlist track numbers and the estimated time remaining
+build on these fixes. See [DOWNLOAD_NAMING_AND_ETA.md](DOWNLOAD_NAMING_AND_ETA.md).
+
 ## What users get
 
 ### 1. Playlist folders use the chosen Download folder
