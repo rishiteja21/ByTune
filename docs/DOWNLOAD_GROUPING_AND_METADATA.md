@@ -155,15 +155,15 @@ folders with 4 files, all required tags present and no unexpected files.
 ### Screenshots
 
 Real screenshots from the app and the desktop terminal are in
-`docs/screenshots/download-grouping/`. These are compact 1280 x 800 JPEG copies of the real
+`docs/screenshots/download-grouping/`. These are compact 500 x 313 WebP copies of the real
 1600 x 1000 captures:
 
-- `01-settings-group-artist.jpg`: Settings > Library with `Group downloads by` set to `Artist`.
-- `02-downloads-finished-artist.jpg`: Downloads view after the artist-grouped run.
-- `03-folder-metadata-artist.jpg`: real folder listing and tag report for the artist folders.
-- `04-settings-group-genre.jpg`: Settings > Library with `Group downloads by` set to `Genre`.
-- `05-downloads-finished-genre.jpg`: Downloads view after the genre-grouped run.
-- `06-folder-metadata-genre.jpg`: real folder listing and tag report for the genre folders.
+- `01-settings-group-artist.webp`: Settings > Library with `Group downloads by` set to `Artist`.
+- `02-downloads-finished-artist.webp`: Downloads view after the artist-grouped run.
+- `03-folder-metadata-artist.webp`: real folder listing and tag report for the artist folders.
+- `04-settings-group-genre.webp`: Settings > Library with `Group downloads by` set to `Genre`.
+- `05-downloads-finished-genre.webp`: Downloads view after the genre-grouped run.
+- `06-folder-metadata-genre.webp`: real folder listing and tag report for the genre folders.
 
 The Windows runtime was not run on this Linux VM.
 
