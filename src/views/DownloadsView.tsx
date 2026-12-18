@@ -13,6 +13,7 @@ import { usePlayer } from "../stores/player";
 import { useSettings } from "../stores/settings";
 import { tintHoverHandlers, useUI } from "../stores/ui";
 import { cancelDownload, startDownload } from "../lib/downloads";
+import { formatEta } from "../lib/download-eta";
 import { collectionFacts } from "../lib/collection";
 import { fmtTime, shortTitle } from "../lib/format";
 import { upgradeArtwork } from "../lib/artwork";
@@ -65,7 +66,13 @@ function StatusText({ item }: { item: DownloadItem }) {
         </span>
       );
     }
-    return <span className="text-accent">Downloading · {Math.round(item.progress * 100)}%</span>;
+    const pct = Math.round(item.progress * 100);
+    const eta = item.total > 0 && item.progress < 1 ? formatEta(item.etaSeconds) : null;
+    return (
+      <span className="text-accent">
+        Downloading · {pct}%{eta ? ` · ${eta}` : ""}
+      </span>
+    );
   }
   if (item.status === "queued") return <span className="text-ink-dim">Waiting to download</span>;
   if (item.status === "failed") return <span className="text-red-400">Couldn't download</span>;
@@ -140,6 +147,8 @@ function DownloadRow({
                 format: item.format,
                 mp3Quality: item.mp3Quality,
                 playlistFolder: item.playlistFolder,
+                playlistIndex: item.playlistIndex,
+                playlistTotal: item.playlistTotal,
               })
             }
             size="sm"

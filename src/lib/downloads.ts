@@ -6,6 +6,7 @@ import type { Track } from "../types";
 import { requireBridge } from "./bridge";
 import { staleDownloadIds } from "./download-reconcile";
 import { normalizeDownloadFormat, normalizeMp3Quality, type DownloadFormat, type Mp3Quality } from "./download-format";
+import { normalizeDownloadNameOptions, type DownloadNameOptions } from "./download-filenames";
 
 /** Per-download format and MP3 quality choice; omitted fields use the saved settings. */
 export interface DownloadChoice {
@@ -13,6 +14,9 @@ export interface DownloadChoice {
   mp3Quality?: Mp3Quality;
   /** Raw playlist name for the per-playlist folder (applied only while the setting is on). */
   playlistFolder?: string;
+  /** 1-based position in the playlist and the downloadable track count, for playlist file naming. */
+  playlistIndex?: number;
+  playlistTotal?: number;
   /** Download again even when this track is already saved (used by playlist redownload). */
   force?: boolean;
 }
@@ -26,6 +30,8 @@ interface DownloadBridgeEvent {
   path?: string;
   reason?: string;
   stage?: "downloading" | "converting";
+  /** Real estimated seconds remaining from real bytes and speed; null when none. */
+  etaSeconds?: number | null;
 }
 
 /** How a saved fallback file reads in a toast or warning. */
@@ -73,6 +79,21 @@ export async function startDownload(track: Track, dirOverride?: string, choice?:
   // the row so a retry can use it if the setting is on again.
   const playlistContext = (choice?.playlistFolder ?? prior?.playlistFolder)?.trim() || undefined;
   const playlistFolder = s.downloadPlaylistFolders ? playlistContext : undefined;
+  const playlistIndex = choice?.playlistIndex ?? prior?.playlistIndex;
+  const playlistTotal = choice?.playlistTotal ?? prior?.playlistTotal;
+  // A retry of a failed row keeps the naming it was asked for; a new download
+  // snapshots the current settings and the playlist context.
+  const nameOptions: DownloadNameOptions =
+    prior?.nameOptions && !force
+      ? normalizeDownloadNameOptions(prior.nameOptions)
+      : normalizeDownloadNameOptions({
+          parts: s.downloadNameParts,
+          playlistNumberMode: s.playlistNumberMode,
+          playlistNumberPattern: s.playlistNumberPattern,
+          playlistName: playlistContext,
+          playlistIndex: playlistContext ? playlistIndex : undefined,
+          playlistTotal: playlistContext ? playlistTotal : undefined,
+        });
 
   lib.setDownload(track.id, {
     track,
@@ -85,15 +106,19 @@ export async function startDownload(track: Track, dirOverride?: string, choice?:
     format,
     mp3Quality,
     playlistFolder: playlistContext,
+    playlistIndex: playlistContext ? playlistIndex : undefined,
+    playlistTotal: playlistContext ? playlistTotal : undefined,
+    nameOptions,
+    etaSeconds: null,
     warning: undefined,
   });
 
   try {
     const dir = dirOverride ?? s.downloadDir ?? undefined;
     // The main process queues it; lifecycle arrives over download:event.
-    await requireBridge().startDownload(track, dir, s.downloadQuality, s.exportDownloads, format, mp3Quality, playlistFolder);
+    await requireBridge().startDownload(track, dir, s.downloadQuality, s.exportDownloads, format, mp3Quality, playlistFolder, nameOptions);
   } catch (err) {
-    useLibrary.getState().patchDownload(track.id, { status: "failed", progress: 0, stage: undefined });
+    useLibrary.getState().patchDownload(track.id, { status: "failed", progress: 0, stage: undefined, etaSeconds: null });
     useUI.getState().toast(
       `Download failed: ${err instanceof Error ? err.message : "unknown error"}`,
       "error"
@@ -116,17 +141,17 @@ export function cancelDownload(id: string): void {
  * bypass the buffer (flush(id)) so state is never stale at completion.
  */
 export function createProgressBuffer(
-  apply: (id: string, downloaded: number, total: number, stage?: "downloading" | "converting") => void,
+  apply: (id: string, downloaded: number, total: number, stage?: "downloading" | "converting", etaSeconds?: number | null) => void,
   tickMs: number
 ): {
-  push: (id: string, downloaded: number, total: number, stage?: "downloading" | "converting") => void;
+  push: (id: string, downloaded: number, total: number, stage?: "downloading" | "converting", etaSeconds?: number | null) => void;
   flush: (id: string) => void;
 } {
   const timers = new Map<string, ReturnType<typeof setTimeout>>();
-  const args = new Map<string, { downloaded: number; total: number; stage?: "downloading" | "converting" }>();
+  const args = new Map<string, { downloaded: number; total: number; stage?: "downloading" | "converting"; etaSeconds?: number | null }>();
   return {
-    push(id, downloaded, total, stage) {
-      args.set(id, { downloaded, total, stage });
+    push(id, downloaded, total, stage, etaSeconds) {
+      args.set(id, { downloaded, total, stage, etaSeconds });
       if (timers.has(id)) return;
       timers.set(
         id,
@@ -134,7 +159,7 @@ export function createProgressBuffer(
           timers.delete(id);
           const a = args.get(id);
           args.delete(id);
-          if (a) apply(id, a.downloaded, a.total, a.stage);
+          if (a) apply(id, a.downloaded, a.total, a.stage, a.etaSeconds);
         }, tickMs)
       );
     },
@@ -167,7 +192,7 @@ async function reconcileStaleDownloads(): Promise<void> {
       .filter(Boolean);
     const lib = useLibrary.getState();
     for (const id of staleDownloadIds(lib.downloads, live)) {
-      lib.patchDownload(id, { status: "failed", progress: 0, stage: undefined });
+      lib.patchDownload(id, { status: "failed", progress: 0, stage: undefined, etaSeconds: null });
     }
   } catch {
     /* bridge unavailable — stale rows keep their status; cancel still works */
@@ -178,13 +203,20 @@ async function reconcileStaleDownloads(): Promise<void> {
 export function listenForDownloadProgress(): () => void {
   if (!window.bytune) return () => undefined;
   void reconcileStaleDownloads();
-  const applyProgress = (id: string, downloaded: number, total: number, stage?: "downloading" | "converting"): void => {
+  const applyProgress = (
+    id: string,
+    downloaded: number,
+    total: number,
+    stage?: "downloading" | "converting",
+    etaSeconds?: number | null
+  ): void => {
     useLibrary.getState().patchDownload(id, {
       status: "downloading",
       stage: stage ?? "downloading",
       progress: total > 0 ? Math.min(1, downloaded / total) : 0,
       downloaded,
       total,
+      etaSeconds: stage === "converting" ? null : (etaSeconds ?? null),
     });
   };
   const buffer = createProgressBuffer(applyProgress, 500);
@@ -198,6 +230,7 @@ export function listenForDownloadProgress(): () => void {
       downloaded: 0,
       total: 0,
       stage: undefined,
+      etaSeconds: null,
       warning,
     });
   };
@@ -208,9 +241,9 @@ export function listenForDownloadProgress(): () => void {
       applyProgress(e.id, 0, 0, "downloading");
     } else if (e.type === "converting") {
       buffer.flush(e.id);
-      lib.patchDownload(e.id, { status: "downloading", stage: "converting", progress: 0, downloaded: 0, total: 0 });
+      lib.patchDownload(e.id, { status: "downloading", stage: "converting", progress: 0, downloaded: 0, total: 0, etaSeconds: null });
     } else if (e.type === "progress") {
-      buffer.push(e.id, e.downloaded ?? 0, e.total ?? 0, e.stage === "converting" ? "converting" : "downloading");
+      buffer.push(e.id, e.downloaded ?? 0, e.total ?? 0, e.stage === "converting" ? "converting" : "downloading", e.etaSeconds ?? null);
     } else if (e.type === "done" && e.path) {
       buffer.flush(e.id);
       savedItem(e, e.path);
@@ -229,7 +262,7 @@ export function listenForDownloadProgress(): () => void {
       );
     } else if (e.type === "failed") {
       buffer.flush(e.id);
-      lib.patchDownload(e.id, { status: "failed", progress: 0, downloaded: 0, total: 0, stage: undefined });
+      lib.patchDownload(e.id, { status: "failed", progress: 0, downloaded: 0, total: 0, stage: undefined, etaSeconds: null });
       useUI.getState().toast(`Download failed: ${e.reason ?? "unknown error"}`, "error");
     } else if (e.type === "cancelled") {
       buffer.flush(e.id);
@@ -238,7 +271,7 @@ export function listenForDownloadProgress(): () => void {
   });
   // Legacy channel (kept for older event payloads).
   const offProgress = window.bytune.onDownloadProgress(({ id, downloaded, total }) => {
-    buffer.push(id, downloaded, total, "downloading");
+    buffer.push(id, downloaded, total, "downloading", null);
   });
   return () => {
     offEvent?.();
@@ -264,6 +297,7 @@ export function downloadAll(tracks: Track[], what: string, playlistName?: string
     seen.add(t.id);
     return true;
   });
+  const indexById = new Map(unique.map((t, i) => [t.id, i + 1]));
   const available = (t: Track): boolean => {
     const status = lib.downloads[t.id]?.status;
     return status !== "downloading" && status !== "queued";
@@ -282,7 +316,12 @@ export function downloadAll(tracks: Track[], what: string, playlistName?: string
     for (const t of list) {
       const choice: DownloadChoice | undefined =
         playlistFolder || redownload
-          ? { ...(playlistFolder ? { playlistFolder } : {}), ...(redownload ? { force: true } : {}) }
+          ? {
+              ...(playlistFolder
+                ? { playlistFolder, playlistIndex: indexById.get(t.id), playlistTotal: unique.length }
+                : {}),
+              ...(redownload ? { force: true } : {}),
+            }
           : undefined;
       void startDownload(t, undefined, choice);
     }
