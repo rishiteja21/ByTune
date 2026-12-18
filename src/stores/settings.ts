@@ -25,6 +25,13 @@ import {
 } from "../lib/download-filenames";
 
 export type { DownloadNamePart, PlaylistNumberMode } from "../lib/download-filenames";
+import {
+  DEFAULT_DOWNLOAD_GROUPING,
+  normalizeDownloadGrouping,
+  type DownloadGrouping,
+} from "../lib/download-folders";
+
+export type { DownloadGrouping } from "../lib/download-folders";
 export type StreamQuality = "low" | "medium" | "high" | "lossless";
 export type DownloadQuality = "standard" | "high" | "lossless";
 
@@ -68,6 +75,8 @@ interface SettingsState {
   mp3Quality: Mp3Quality;
   /** Save playlist downloads in a folder named after the playlist inside the download folder. */
   downloadPlaylistFolders: boolean;
+  /** Group downloads in folders by artist, genre, album or playlist. Off by default. */
+  downloadGrouping: DownloadGrouping;
   /** Which parts go in a saved file name, in order. The default keeps `Artist - Title`. */
   downloadNameParts: DownloadNamePart[];
   /** Where a playlist track number goes in a playlist file name. Off by default. */
@@ -135,6 +144,7 @@ interface SettingsState {
   setDownloadFormat(format: DownloadFormat): void;
   setMp3Quality(quality: Mp3Quality): void;
   setDownloadPlaylistFolders(v: boolean): void;
+  setDownloadGrouping(v: DownloadGrouping): void;
   setDownloadNameParts(parts: DownloadNamePart[]): void;
   setPlaylistNumberMode(mode: PlaylistNumberMode): void;
   setPlaylistNumberPattern(pattern: string): void;
@@ -181,6 +191,7 @@ export const useSettings = create<SettingsState>()(
       downloadFormat: DEFAULT_DOWNLOAD_FORMAT,
       mp3Quality: DEFAULT_MP3_QUALITY,
       downloadPlaylistFolders: false,
+      downloadGrouping: DEFAULT_DOWNLOAD_GROUPING,
       downloadNameParts: [...DEFAULT_DOWNLOAD_NAME_PARTS],
       playlistNumberMode: DEFAULT_PLAYLIST_NUMBER_MODE,
       playlistNumberPattern: DEFAULT_PLAYLIST_NUMBER_PATTERN,
@@ -228,6 +239,7 @@ export const useSettings = create<SettingsState>()(
       setDownloadFormat: (downloadFormat) => set({ downloadFormat: normalizeDownloadFormat(downloadFormat) }),
       setMp3Quality: (mp3Quality) => set({ mp3Quality: normalizeMp3Quality(mp3Quality) }),
       setDownloadPlaylistFolders: (downloadPlaylistFolders) => set({ downloadPlaylistFolders: downloadPlaylistFolders === true }),
+      setDownloadGrouping: (downloadGrouping) => set({ downloadGrouping: normalizeDownloadGrouping(downloadGrouping) }),
       setDownloadNameParts: (downloadNameParts) => set({ downloadNameParts: normalizeDownloadNameParts(downloadNameParts) }),
       setPlaylistNumberMode: (playlistNumberMode) => set({ playlistNumberMode: normalizePlaylistNumberMode(playlistNumberMode) }),
       setPlaylistNumberPattern: (playlistNumberPattern) => set({ playlistNumberPattern: normalizePlaylistNumberPattern(playlistNumberPattern) }),

@@ -1,6 +1,7 @@
 import { SYNCED_STORES } from "../src/lib/config";
 import { artworkUrlOk } from "../src/lib/artwork";
 import {
+  downloadGroupingOk,
   downloadNamePartsOk,
   eqGainsOk,
   eqPresetsOk,
@@ -241,6 +242,8 @@ export function validateCloudPayload(name: string, payload: unknown): boolean {
         if (typeof v !== "string" || !["128", "192", "256", "320", "v0", "v2"].includes(v)) { delete state[key]; sanitized = true; }
       } else if (key === "downloadPlaylistFolders") {
         if (typeof v !== "boolean") { delete state[key]; sanitized = true; }
+      } else if (key === "downloadGrouping") {
+        if (!downloadGroupingOk(v)) { delete state[key]; sanitized = true; }
       } else if (key === "downloadNameParts") {
         if (!downloadNamePartsOk(v)) { delete state[key]; sanitized = true; }
       } else if (key === "playlistNumberMode") {
