@@ -38,6 +38,7 @@ import { placeOnScreen, readWindowState } from "./window-state";
 import { getWindowActivity, hideWindow, trackWindowActivity } from "./window-activity";
 import type { Track } from "../src/types";
 import type { DownloadFormat, Mp3Quality } from "../src/lib/download-format";
+import { isDownloadGrouping } from "../src/lib/download-folders";
 import { Agent, setGlobalDispatcher } from "undici";
 
 /* Filesystem allowlist and the main-window IPC boundary. */
@@ -66,8 +67,8 @@ export function approveDir(dir: string): void {
 }
 export function isApprovedPath(p: string): boolean {
   const resolved = path.resolve(String(p ?? ""));
-  // Separator guard: `...\ByTune` must not approve a sibling such as
-  // `...\ByTuneX` that merely shares the prefix.
+  // Separator guard: `...\\ByTune` must not approve a sibling such as
+  // `...\\ByTuneX` that merely shares the prefix.
   const userData = app.getPath("userData");
   if (resolved === userData || resolved.startsWith(userData + path.sep)) return true;
   for (const dir of approvedDirs) {
@@ -451,7 +452,18 @@ export function registerIpc(deps: any): void {
 
   ipc.handle(
     "download:start",
-    async (_e, rawTrack: unknown, dir?: unknown, quality?: unknown, exportCompat?: unknown, format?: unknown, mp3Quality?: unknown, playlistFolder?: unknown, nameOptions?: unknown) => {
+    async (
+      _e,
+      rawTrack: unknown,
+      dir?: unknown,
+      quality?: unknown,
+      exportCompat?: unknown,
+      format?: unknown,
+      mp3Quality?: unknown,
+      playlistFolder?: unknown,
+      nameOptions?: unknown,
+      downloadGrouping?: unknown
+    ) => {
       // IPC input is rebuilt from checked fields: the id names the temp file and the text
       // fields become tags and the file name, so nothing hostile or unbounded may pass.
       if (!rawTrack || typeof rawTrack !== "object" || Array.isArray(rawTrack)) throw new Error("Invalid download track");
@@ -492,6 +504,9 @@ export function registerIpc(deps: any): void {
       if (playlistFolder !== undefined && typeof playlistFolder !== "string") {
         throw new Error("Invalid playlist folder");
       }
+      if (downloadGrouping !== undefined && !isDownloadGrouping(downloadGrouping)) {
+        throw new Error("Invalid download grouping");
+      }
       // The main process cleans and bounds the name again; the folder stays one
       // direct child of the download folder and is never a renderer-supplied path.
       const cleanPlaylistFolder =
@@ -509,7 +524,8 @@ export function registerIpc(deps: any): void {
         format as DownloadFormat | undefined,
         mp3Quality as Mp3Quality | undefined,
         cleanPlaylistFolder,
-        nameOptions
+        nameOptions,
+        downloadGrouping
       );
     }
   );
