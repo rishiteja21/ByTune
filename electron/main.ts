@@ -721,7 +721,7 @@ function useDevGoogle(): void {
   console.log("[bytune] dev: Google sign-in and Drive go to", base);
 }
 
-import { approvedDirs, approveDir, registerIpc } from "./ipc";
+import { approvedDirs, approveDir, registerIpc as registerIpcImpl } from "./ipc";
 
 /* --------------------- audio files opened with ByTune --------------------- */
 
@@ -752,6 +752,35 @@ function queueOpen(paths: string[]): void {
 
 /** Audio files among launch arguments: Windows and Linux hand "Open with" files over this way. */
 const audioArgs = (argv: string[]): string[] => audioFilesIn(argv.slice(1));
+
+/** Wire the IPC handlers to this module's window, download and account state. */
+function registerIpc(): void {
+  registerIpcImpl({
+    get mainWindow() { return mainWindow; },
+    get menuState() { return menuState; },
+    set menuState(v) { menuState = v; },
+    get dataResetActive() { return dataResetActive; },
+    set dataResetActive(v) { dataResetActive = v; },
+    get driveCloud() { return driveCloud; },
+    set driveCloud(v) { driveCloud = v; },
+    get pendingRoomInvite() { return pendingRoomInvite; },
+    set pendingRoomInvite(v) { pendingRoomInvite = v; },
+    applyMenu,
+    applyThumbar,
+    applyTray,
+    assertRendererStore,
+    bringOldGoogleLibrary,
+    cloudFor,
+    currentDrive,
+    googleDisplayName,
+    queueOpen,
+    sendAuthChanged,
+    sessionView,
+    setGlass,
+    shareNameWithRooms,
+    openedBatches,
+  });
+}
 
 const gotLock =
   process.env.BYTUNE_ALLOW_MULTI === "1" || app.requestSingleInstanceLock();
@@ -958,31 +987,7 @@ if (!gotLock) {
       callback(true);
     });
     session.defaultSession.setPermissionCheckHandler(() => true);
-    registerIpc({
-    get mainWindow() { return mainWindow; },
-    get menuState() { return menuState; },
-    set menuState(v) { menuState = v; },
-    get dataResetActive() { return dataResetActive; },
-    set dataResetActive(v) { dataResetActive = v; },
-    get driveCloud() { return driveCloud; },
-    set driveCloud(v) { driveCloud = v; },
-    get pendingRoomInvite() { return pendingRoomInvite; },
-    set pendingRoomInvite(v) { pendingRoomInvite = v; },
-    applyMenu,
-    applyThumbar,
-    applyTray,
-    assertRendererStore,
-    bringOldGoogleLibrary,
-    cloudFor,
-    currentDrive,
-    googleDisplayName,
-    queueOpen,
-    sendAuthChanged,
-    sessionView,
-    setGlass,
-    shareNameWithRooms,
-    openedBatches,
-  });
+    registerIpc();
     // Replay lives behind registerIpc's write hook: initStats runs the
     // one-time legacy recovery, and any months it recovers must be announced
     // to the sync engine — which is only possible once that hook is wired.
