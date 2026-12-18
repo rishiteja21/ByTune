@@ -216,7 +216,7 @@ On a Mac, ByTune behaves like a Mac app:
 | Close window (keeps playing) | — | <kbd>⌘</kbd>+<kbd>W</kbd> |
 | Quit | — | <kbd>⌘</kbd>+<kbd>Q</kbd> |
 
-Shortcuts never hijack typing — they only fire when a text field isn't focused. On Windows, macOS and Linux, menu accelerators are deliberately transport-free so they can't steal keystrokes from the app.
+Shortcuts never hijack typing — they only fire when a text field isn't focused. On macOS, menu accelerators are deliberately transport-free so they can't steal keystrokes from the app.
 
 ## FAQ
 
