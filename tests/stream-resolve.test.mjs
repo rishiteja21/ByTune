@@ -210,7 +210,10 @@ test("cancelling a running download deletes its partial file", async () => {
     downloads.addDownloadListener((e) => events.push(e));
     s.hang = true;
     downloads.enqueueDownload({ id: ID, title: "Song", artist: "Artist", duration: 200, thumb: "" }, dir);
-    for (let t = 0; t < 3000 && !events.some((e) => e.type === "progress"); t += 10) await new Promise((r) => setTimeout(r, 10));
+    const ready = () =>
+      events.some((e) => e.type === "progress") && fs.readdirSync(dir).some((f) => f.endsWith(".part"));
+    for (let t = 0; t < 3000 && !ready(); t += 10) await new Promise((r) => setTimeout(r, 10));
+    assert.ok(events.some((e) => e.type === "progress"), "progress was reported");
     assert.ok(fs.readdirSync(dir).some((f) => f.endsWith(".part")), "bytes go to a partial file first");
     assert.equal(downloads.cancelDownload(ID), true);
     const end = await settled(events);
