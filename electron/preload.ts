@@ -132,7 +132,7 @@ const api = {
   // Real native minimize (the window stays alive and restorable from the
   // Windows taskbar) — playback and the main window are untouched.
   pipMinimize: () => ipcRenderer.send("pip:minimize"),
-  /** Any compact bar button: the compact bar, or back to the square */
+  /** the miniplayer's bar button: the compact bar, or back to the square */
   pipSetCompact: (on: boolean) => ipcRenderer.send("pip:compact", on === true),
   pipShowMain: () => ipcRenderer.send("pip:show-main"),
   pipSendState: (snapshot: unknown) => ipcRenderer.send("pip:state", snapshot),
@@ -149,8 +149,8 @@ const api = {
   },
   onPipOpenChange: (cb: (open: boolean) => void): (() => void) => {
     const listener = (_e: unknown, open: boolean): void => cb(open);
-    ipcRenderer.on("pip:open-change", listener as never);
-    return () => ipcRenderer.removeListener("pip:open-change", listener as never);
+    ipcRenderer.on("pip:open-changed", listener as never);
+    return () => ipcRenderer.removeListener("pip:open-changed", listener as never);
   },
   onPipNeedState: (cb: () => void): (() => void) => {
     const listener = (): void => cb();
