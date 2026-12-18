@@ -407,7 +407,7 @@ export function cancelDownload(id: string): boolean {
     queue.splice(qi, 1);
     state.delete(id);
     emit({ type: "cancelled", id });
-    return false;
+    return true;
   }
   const ctrl = controllers.get(id);
   if (ctrl) {
