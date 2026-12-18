@@ -350,20 +350,33 @@ Verified in the real app:
   `03. Heroes Tonight (feat. Johnning) - Janji [NCS Mix].mp3` and
   `04. Mortals (ft. Laura Brehm) - Warriyo [NCS Mix].mp3`.
 
-Screenshots captured from the real app during this run (kept locally in the test workspace, not
-committed to the branch, and named in the mega PR description):
+Full-resolution 1600 x 1000 PNG screenshots captured from the real app during this run are
+committed in `docs/screenshots/download-naming-eta/`:
 
-- `01-settings-library-default.png`: Settings > Library default state.
-- `02-settings-number-at-start.png`: Start selected, numbered preview.
-- `03-downloads-active-eta.png`: Downloads view with real ETA text and queued rows.
-- `04-downloads-finished-start.png`: four NCS rows saved.
-- `05-folder-files-start.png`: real file list with sizes and SHA-256.
-- `06-folder-files-collision.png`: old files plus `(1)` copies.
-- `07-settings-title-first-genre-end.png`: title first, Genre on, End selected, preview.
-- `08-folder-files-title-first-end.png`: title first files with end numbers.
-- `09-settings-custom-pattern.png`: custom pattern input and preview.
-- `10-downloads-finished.png`: saved Downloads view after restart.
-- `11-folder-files-custom-pattern.png`: custom pattern files and hashes.
+- [01-settings-library-default.png](screenshots/download-naming-eta/01-settings-library-default.png):
+  Settings > Library default state.
+- [02-settings-number-at-start.png](screenshots/download-naming-eta/02-settings-number-at-start.png):
+  Start selected, numbered preview.
+- [03-downloads-active-eta.png](screenshots/download-naming-eta/03-downloads-active-eta.png):
+  Downloads view with real ETA text and queued rows.
+- [04-downloads-finished-start.png](screenshots/download-naming-eta/04-downloads-finished-start.png):
+  four NCS rows saved.
+- [05-folder-files-start.png](screenshots/download-naming-eta/05-folder-files-start.png):
+  real file list with sizes and SHA-256.
+- [06-folder-files-collision.png](screenshots/download-naming-eta/06-folder-files-collision.png):
+  old files plus `(1)` copies.
+- [07-settings-title-first-genre-end.png](screenshots/download-naming-eta/07-settings-title-first-genre-end.png):
+  title first, Genre on, End selected, preview.
+- [08-folder-files-title-first-end.png](screenshots/download-naming-eta/08-folder-files-title-first-end.png):
+  title first files with end numbers.
+- [09-settings-custom-pattern.png](screenshots/download-naming-eta/09-settings-custom-pattern.png):
+  custom pattern input and preview.
+- [10-downloads-finished.png](screenshots/download-naming-eta/10-downloads-finished.png):
+  saved Downloads view after restart.
+- [11-folder-files-custom-pattern.png](screenshots/download-naming-eta/11-folder-files-custom-pattern.png):
+  custom pattern files and hashes.
+
+Each link opens the full-size 1600 x 1000 PNG on GitHub.
 
 Setbacks:
 
