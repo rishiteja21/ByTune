@@ -8,7 +8,7 @@
  * in as Spotify answers; an import (a Spotify or Apple Music link, a CSV, a pasted list) is here already.
  */
 import { useEffect, useState } from "react";
-import { Download, ExternalLink, Heart, ListMusic, ListPlus, MoreHorizontal, Play, Plus, RotateCw, Shuffle } from "lucide-react";
+import { Download, ExternalLink, Heart, ListMusic, ListPlus, MoreHorizontal, Play, Plus, RotateCcw, RotateCw, Shuffle } from "lucide-react";
 import { Artwork, EqBars, ErrorState, ExplicitBadge, ListSkeleton } from "../components/primitives";
 import { CollectionHero, HERO_PLAY } from "../components/CollectionHero";
 import { HERO_PILL, HERO_ROUND } from "../components/PlaylistHero";
@@ -19,7 +19,7 @@ import { DownloadBadge } from "../components/TrackList";
 import { FitText } from "../components/FitText";
 import { requireBridge } from "../lib/bridge";
 import { useDrag } from "../lib/dnd";
-import { downloadAll } from "../lib/downloads";
+import { allTracksDownloaded, downloadAll } from "../lib/downloads";
 import { fmtTime, plural, shortTitle } from "../lib/format";
 import { pendingImport, type ImportSource, type PendingImport } from "../lib/importSongs";
 import { ipcMessage, spotifyUrl, useSpotify } from "../lib/spotify";
@@ -45,6 +45,7 @@ function MatchRow({
   index,
   onPlay,
   onHover,
+  playlistName,
 }: {
   song: ImportSong;
   state: MatchState | undefined;
@@ -52,6 +53,7 @@ function MatchRow({
   onPlay: () => void;
   /** the pointer came onto this row: the list's light moves to it (none for a song that can't play) */
   onHover: (row: HTMLElement, thumb: string | null | undefined) => void;
+  playlistName: string;
 }) {
   const track = state?.state === "matched" ? state.track : null;
   const currentId = usePlayer((s) => s.queue[s.index]?.id ?? null);
@@ -62,7 +64,7 @@ function MatchRow({
   const current = !!track && currentId === track.id;
   const thumb = song.thumb || track?.thumb || "";
   const openMenu = (x: number, y: number): void => {
-    if (track) useUI.getState().openContextMenu(x, y, trackMenuItems(track));
+    if (track) useUI.getState().openContextMenu(x, y, trackMenuItems(track, playlistName));
   };
   const status =
     !state || state.state === "matching" ? "Finding…" : state.state === "missing" ? "Not on YouTube Music" : state.state === "failed" ? "Couldn't check" : null;
@@ -287,8 +289,9 @@ export function MatchedPlaylistView({
   const save = (): void => {
     if (playlist) keepImport(playlist, states, playlist.name, from);
   };
-  const openMenu = (x: number, y: number): void =>
-    useUI.getState().openContextMenu(x, y, [
+  const openMenu = (x: number, y: number): void => {
+    const downloaded = allTracksDownloaded(matched);
+    return useUI.getState().openContextMenu(x, y, [
       {
         label: "Add all to queue",
         icon: ListPlus,
@@ -298,7 +301,9 @@ export function MatchedPlaylistView({
           useUI.getState().toast("Added to queue");
         },
       },
-      { label: "Download all", icon: Download, disabled: !matched.length, action: () => downloadAll(matched, "this playlist") },
+      downloaded
+        ? { label: "Redownload", icon: RotateCcw, disabled: !matched.length, action: () => downloadAll(matched, "this playlist", name, { again: true }) }
+        : { label: "Download all", icon: Download, disabled: !matched.length, action: () => downloadAll(matched, "this playlist", name) },
       ...(spotifyId || appleId || link
         ? [
             {
@@ -311,6 +316,7 @@ export function MatchedPlaylistView({
           ]
         : []),
     ]);
+  };
 
   const progress =
     loading || !songs.length
@@ -383,7 +389,7 @@ export function MatchedPlaylistView({
             {rowLight.light}
             {songs.map((song, i) => (
               <div key={`${song.spotifyId ?? song.title}-${i}`}>
-                <MatchRow song={song} state={states[i]} index={i} onPlay={() => usePlayer.getState().playQueue(matched, position[i])} onHover={rowLight.hover} />
+                <MatchRow song={song} state={states[i]} index={i} playlistName={name} onPlay={() => usePlayer.getState().playQueue(matched, position[i])} onHover={rowLight.hover} />
                 {i < songs.length - 1 && <div className="h-px bg-ink-hi/[0.05] ml-[112px] mr-3" />}
               </div>
             ))}

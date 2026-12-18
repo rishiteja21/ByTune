@@ -126,6 +126,8 @@ test("a fresh install starts with the settings everyone gets", () => {
     reduceAnimation: s.reduceAnimation, reduceBlur: s.reduceDynamicBlur, liquidGlass: s.liquidGlass,
     fullScreenCover: s.fullBleedArtwork, animatedCover: s.animatedCanvas, legacyMesh: s.legacyMeshGradient,
     hideVolumeBar: s.hideVolumeBar, filterNonMusic: s.filterNonMusicAudio,
+    grouping: s.downloadGrouping,
+    nameParts: s.downloadNameParts, numberMode: s.playlistNumberMode, numberPattern: s.playlistNumberPattern,
   };
   assert.deepEqual(fresh, {
     crossfade: 0, automix: false, skipSilence: false,
@@ -137,6 +139,8 @@ test("a fresh install starts with the settings everyone gets", () => {
     reduceAnimation: false, reduceBlur: false, liquidGlass: true,
     fullScreenCover: true, animatedCover: false, legacyMesh: false,
     hideVolumeBar: false, filterNonMusic: true,
+    grouping: "off",
+    nameParts: ["artist", "title"], numberMode: "off", numberPattern: "{number} - {artist} - {title}",
   });
 });
 
@@ -254,6 +258,197 @@ test("a choice, a switch row and a picker each change their setting", async () =
   }
 });
 
+test("Playlist folders is the download switch in Library and turns on from its row", async () => {
+  useSettings.setState({ downloadPlaylistFolders: false });
+  const h = await mount(ACCOUNT, { name: "settings", param: "library" });
+  try {
+    const row = h.row("Playlist folders");
+    assert.ok(row, "the row is in Settings > Library");
+    const toggle = row.querySelector("[role='switch']");
+    assert.equal(toggle.getAttribute("aria-checked"), "false", "off by default");
+    await h.press(row);
+    assert.equal(useSettings.getState().downloadPlaylistFolders, true);
+    assert.equal(row.querySelector("[role='switch']").getAttribute("aria-checked"), "true");
+    await h.search("playlist folders");
+    assert.ok(h.shown(h.row("Playlist folders")), "the settings search finds it");
+  } finally {
+    useSettings.setState({ downloadPlaylistFolders: false });
+    await h.close();
+  }
+});
+
+test("Group downloads by is a Library choice that changes the grouping setting", async () => {
+  useSettings.setState({ downloadGrouping: "off" });
+  const h = await mount(ACCOUNT, { name: "settings", param: "library" });
+  try {
+    const row = h.row("Group downloads by");
+    assert.ok(row, "the row is in Settings > Library");
+    const group = row.querySelector("[role='radiogroup'][aria-label='Group downloads by']");
+    assert.ok(group, "the grouping choice is in its row");
+    assert.deepEqual(
+      [...group.querySelectorAll("[role='radio']")].map((b) => b.textContent),
+      ["Off", "Artist", "Genre", "Album", "Playlist"]
+    );
+    const artist = [...group.querySelectorAll("[role='radio']")].find((b) => b.textContent === "Artist");
+    await h.press(artist);
+    assert.equal(useSettings.getState().downloadGrouping, "artist");
+    assert.equal(artist.getAttribute("aria-checked"), "true");
+    await h.search("group downloads");
+    assert.ok(h.shown(h.row("Group downloads by")), "the settings search finds it");
+  } finally {
+    useSettings.setState({ downloadGrouping: "off" });
+    await h.close();
+  }
+});
+
+const DOWNLOAD_NAME_DEFAULTS = {
+  downloadNameParts: ["artist", "title"],
+  playlistNumberMode: "off",
+  playlistNumberPattern: "{number} - {artist} - {title}",
+};
+const norm = (text) => text.replace(/\s+/g, " ").trim();
+const textOf = (h, testId) => norm(h.$(`[data-testid='${testId}']`).textContent);
+
+async function chooseNumberMode(h, label) {
+  const group = h.row("Playlist track numbers").querySelector("[role='radiogroup'][aria-label='Playlist track numbers']");
+  assert.ok(group, "the playlist track numbers choice is in its row");
+  const option = [...group.querySelectorAll("[role='radio']")].find((b) => b.textContent === label);
+  assert.ok(option, `the choice ${label} exists`);
+  await h.press(option);
+}
+
+async function typeInto(h, input, value) {
+  const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value").set;
+  await act(async () => {
+    setter.call(input, value);
+    input.dispatchEvent(new window.Event("input", { bubbles: true }));
+  });
+}
+
+test("Library shows the download file name and playlist track number rows with live previews", async () => {
+  useSettings.setState({ ...DOWNLOAD_NAME_DEFAULTS });
+  const h = await mount(ACCOUNT, { name: "settings", param: "library" });
+  try {
+    const nameRow = h.row("Download file name");
+    const numberRow = h.row("Playlist track numbers");
+    assert.ok(nameRow, "the file name row is in Settings > Library");
+    assert.ok(numberRow, "the playlist track numbers row is in Settings > Library");
+    assert.equal(textOf(h, "download-name-preview"), "Preview: Aurora Skies - Horizon.mp3");
+    assert.equal(
+      textOf(h, "playlist-number-preview"),
+      "Preview for playlist Road Trip Mix, track 3 of 12: Aurora Skies - Horizon.mp3"
+    );
+    const group = numberRow.querySelector("[role='radiogroup'][aria-label='Playlist track numbers']");
+    assert.ok(group);
+    const checked = group.querySelector("[role='radio'][aria-checked='true']");
+    assert.equal(checked?.textContent, "Off", "playlist numbers are off by default");
+  } finally {
+    useSettings.setState({ ...DOWNLOAD_NAME_DEFAULTS });
+    await h.close();
+  }
+});
+
+test("download file name parts can be added, removed and reordered, and the preview follows", async () => {
+  useSettings.setState({ ...DOWNLOAD_NAME_DEFAULTS });
+  const h = await mount(ACCOUNT, { name: "settings", param: "library" });
+  try {
+    const row = () => h.row("Download file name");
+    const btn = (label) => row().querySelector(`button[aria-label='${label}']`);
+    await h.press(btn("Include Genre"));
+    assert.deepEqual(useSettings.getState().downloadNameParts, ["artist", "title", "genre"]);
+    assert.equal(textOf(h, "download-name-preview"), "Preview: Aurora Skies - Horizon - Electronic.mp3");
+    assert.equal(btn("Include Genre").getAttribute("aria-pressed"), "true");
+
+    await h.press(btn("Include Genre"));
+    assert.deepEqual(useSettings.getState().downloadNameParts, ["artist", "title"]);
+    assert.equal(textOf(h, "download-name-preview"), "Preview: Aurora Skies - Horizon.mp3");
+
+    await h.press(btn("Include Playlist name"));
+    assert.deepEqual(useSettings.getState().downloadNameParts, ["artist", "title", "playlist"]);
+    assert.equal(textOf(h, "download-name-preview"), "Preview: Aurora Skies - Horizon - Road Trip Mix.mp3");
+    await h.press(btn("Include Playlist name"));
+    assert.deepEqual(useSettings.getState().downloadNameParts, ["artist", "title"]);
+    assert.equal(textOf(h, "download-name-preview"), "Preview: Aurora Skies - Horizon.mp3");
+
+    await h.press(btn("Move Song title up"));
+    assert.deepEqual(useSettings.getState().downloadNameParts, ["title", "artist"]);
+    assert.equal(textOf(h, "download-name-preview"), "Preview: Horizon - Aurora Skies.mp3");
+
+    await h.press(btn("Include Artist"));
+    assert.deepEqual(useSettings.getState().downloadNameParts, ["title"], "one part can stand alone");
+    assert.equal(btn("Include Song title").disabled, true, "the last active part cannot be turned off");
+    await h.press(btn("Include Song title"));
+    assert.deepEqual(useSettings.getState().downloadNameParts, ["title"]);
+  } finally {
+    useSettings.setState({ ...DOWNLOAD_NAME_DEFAULTS });
+    await h.close();
+  }
+});
+
+test("playlist track numbers go at the start, middle or end, and the preview shows where", async () => {
+  useSettings.setState({ ...DOWNLOAD_NAME_DEFAULTS });
+  const h = await mount(ACCOUNT, { name: "settings", param: "library" });
+  try {
+    await chooseNumberMode(h, "Start");
+    assert.equal(useSettings.getState().playlistNumberMode, "start");
+    assert.equal(
+      textOf(h, "playlist-number-preview"),
+      "Preview for playlist Road Trip Mix, track 3 of 12: 03 - Aurora Skies - Horizon.mp3"
+    );
+
+    await chooseNumberMode(h, "Middle");
+    assert.equal(useSettings.getState().playlistNumberMode, "middle");
+    assert.equal(
+      textOf(h, "playlist-number-preview"),
+      "Preview for playlist Road Trip Mix, track 3 of 12: Aurora Skies - 03 - Horizon.mp3"
+    );
+
+    await chooseNumberMode(h, "End");
+    assert.equal(useSettings.getState().playlistNumberMode, "end");
+    assert.equal(
+      textOf(h, "playlist-number-preview"),
+      "Preview for playlist Road Trip Mix, track 3 of 12: Aurora Skies - Horizon - 03.mp3"
+    );
+
+    await chooseNumberMode(h, "Off");
+    assert.equal(useSettings.getState().playlistNumberMode, "off");
+    assert.equal(
+      textOf(h, "playlist-number-preview"),
+      "Preview for playlist Road Trip Mix, track 3 of 12: Aurora Skies - Horizon.mp3",
+      "off keeps the parts order with no number"
+    );
+  } finally {
+    useSettings.setState({ ...DOWNLOAD_NAME_DEFAULTS });
+    await h.close();
+  }
+});
+
+test("a custom playlist number pattern updates the preview and can be cleared without a crash", async () => {
+  useSettings.setState({ ...DOWNLOAD_NAME_DEFAULTS });
+  const h = await mount(ACCOUNT, { name: "settings", param: "library" });
+  try {
+    await chooseNumberMode(h, "Custom");
+    const input = h.$("input[aria-label='Custom playlist number pattern']");
+    assert.ok(input, "the pattern field shows for Custom pattern");
+    assert.equal(input.value, "{number} - {artist} - {title}");
+
+    await typeInto(h, input, "{number}. {artist} - {title} ({playlist})");
+    assert.equal(useSettings.getState().playlistNumberPattern, "{number}. {artist} - {title} ({playlist})");
+    assert.equal(
+      textOf(h, "playlist-number-preview"),
+      "Preview for playlist Road Trip Mix, track 3 of 12: 03. Aurora Skies - Horizon (Road Trip Mix).mp3"
+    );
+
+    await typeInto(h, input, "");
+    assert.equal(useSettings.getState().playlistNumberPattern, "{number} - {artist} - {title}", "an empty pattern falls back to the default");
+    assert.ok(h.$("[data-testid='playlist-number-preview']"), "the preview stays on screen");
+    assert.match(textOf(h, "playlist-number-preview"), /\.mp3$/);
+  } finally {
+    useSettings.setState({ ...DOWNLOAD_NAME_DEFAULTS });
+    await h.close();
+  }
+});
+
 test("the options under Synced lyrics stay on view while it's off, but locked", async () => {
   useSettings.setState({ syncedLyrics: false, romanizeLyrics: false });
   const h = await mount(ACCOUNT, { name: "settings", param: "lyrics" });
@@ -342,7 +537,7 @@ const EVERY_SETTING = [
   "Streaming quality", "Volume leveling", "Output device", "Equalizer", "Prevent clipping",
   "Synced lyrics", "Blur unfocused lyrics", "Romanized lyrics", "Lyrics timing",
   "Reduce animation", "Reduce dynamic blur", "Liquid glass", "Full-screen cover art", "Animated cover art", "Legacy mesh gradient", "Hide volume bar",
-  "Local music folders", "Add a folder", "Rescan library", "Filter non-music audio", "Download folder", "Download quality", "Export compatible downloads",
+  "Local music folders", "Add a folder", "Rescan library", "Filter non-music audio", "Download folder", "Download quality", "Download format", "MP3 bitrate", "Playlist folders", "Group downloads by", "Download file name", "Playlist track numbers", "Export compatible downloads",
   "Replay", "Export data", "Import data", "Reset app data", "ByTune website",
 ];
 

@@ -15,6 +15,7 @@ export interface M4aTags {
   title: string;
   artist: string;
   album?: string;
+  genre?: string;
   cover?: { data: Uint8Array; mime: "image/jpeg" | "image/png" };
 }
 
@@ -26,7 +27,7 @@ interface Box {
 }
 
 /** The items this writer owns: always rewritten from the tags, so an omitted album or cover drops the old one. */
-const OWNED = new Set(["©nam", "©ART", "©alb", "covr"]);
+const OWNED = new Set(["©nam", "©ART", "©alb", "©gen", "covr"]);
 
 /** hdlr that marks a meta box as iTunes metadata ("appl" in the first reserved word, as iTunes writes it). */
 const HDLR_MDIR = box("hdlr", u32(0), u32(0), Buffer.from("mdirappl", "latin1"), u32(0), u32(0), Buffer.alloc(1));
@@ -85,6 +86,8 @@ function buildUdta(buf: Buffer, udta: Box | undefined, tags: M4aTags): Buffer {
 
   const items = [item("©nam", 1, Buffer.from(tags.title)), item("©ART", 1, Buffer.from(tags.artist))];
   if (tags.album) items.push(item("©alb", 1, Buffer.from(tags.album)));
+  const genre = typeof tags.genre === "string" ? tags.genre.trim() : "";
+  if (genre) items.push(item("©gen", 1, Buffer.from(genre)));
   if (tags.cover) items.push(item("covr", tags.cover.mime === "image/png" ? 14 : 13, tags.cover.data));
   const meta = box("meta", Buffer.alloc(4), HDLR_MDIR, box("ilst", ...items, ...keptItems));
   parts.splice(metaAt < 0 ? parts.length : metaAt, 0, meta);

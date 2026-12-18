@@ -32,7 +32,8 @@ const { outputFiles } = await build({
       `export { ContextMenu } from "./src/components/ContextMenu";`,
       `export { useUI } from "./src/stores/ui";`,
       `export { useLibrary } from "./src/stores/library";`,
-      `export { trackMenuItems, playlistFolderItems, playlistOwnItems } from "./src/lib/trackActions";`,
+      `export { trackMenuItems, playlistMenuItems, playlistFolderItems, playlistOwnItems } from "./src/lib/trackActions";`,
+      `export { useSettings } from "./src/stores/settings";`,
     ].join("\n"),
     resolveDir: fileURLToPath(new URL("..", import.meta.url)),
     loader: "tsx",
@@ -43,7 +44,7 @@ const { outputFiles } = await build({
 });
 const module = { exports: {} };
 new Function("require", "module", "exports", outputFiles[0].text)(require, module, module.exports);
-const { ContextMenu, useUI, useLibrary, trackMenuItems, playlistFolderItems, playlistOwnItems } = module.exports;
+const { ContextMenu, useUI, useLibrary, useSettings, trackMenuItems, playlistMenuItems, playlistFolderItems, playlistOwnItems } = module.exports;
 const { ListPlus, Trash2 } = require("lucide-react");
 
 async function mount() {
@@ -257,6 +258,34 @@ test("in a folder, Remove from folder (red) sits under Rename and Delete playlis
     ["Rename", "white"],
     ["Delete playlist", "red"],
   ], "with no folders left there's nothing to remove it from");
+});
+
+test("a single-track download from a playlist menu keeps the playlist name for Playlist grouping", async () => {
+  const calls = [];
+  const previous = globalThis.bytune.startDownload;
+  globalThis.bytune.startDownload = async (...args) => {
+    calls.push(args);
+  };
+  window.bytune = globalThis.bytune;
+  const previousSettings = useSettings.getState();
+  useSettings.setState({ downloadGrouping: "playlist", downloadPlaylistFolders: false, downloadDir: "/tmp/bytune-test-downloads" });
+  useLibrary.setState({ playlists: [], liked: [], downloads: {} });
+  try {
+    const playlist = { id: "p1", name: "NCS Mix", tracks: [] };
+    const song = { id: "abc123", title: "Cradles", artist: "Sub Urban", duration: 182, thumb: "" };
+    const items = playlistMenuItems(playlist, song);
+    const download = items.find((item) => item.label === "Download");
+    assert.ok(download, "the playlist row menu has Download");
+    download.action();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0][7].playlistName, "NCS Mix", "the playlist name reaches the name options");
+    assert.equal(calls[0][8], "playlist", "the grouping setting reaches the main process");
+  } finally {
+    globalThis.bytune.startDownload = previous;
+    useSettings.setState(previousSettings);
+    useLibrary.setState({ downloads: {} });
+  }
 });
 
 test("only the listener's own scrolling closes a menu: the page scrolling by itself leaves it up", async () => {

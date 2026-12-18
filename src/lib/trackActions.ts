@@ -15,6 +15,9 @@ import {
   User,
 } from "lucide-react";
 import { downloadAll, startDownload } from "./downloads";
+import { MP3_QUALITIES, MP3_QUALITY_LABEL } from "./download-format";
+import type { DownloadItem } from "../stores/library";
+import { useSettings } from "../stores/settings";
 import { plural } from "./format";
 import { playlistThumb } from "./collection";
 import { playAlbum } from "./album";
@@ -27,12 +30,13 @@ import { usePlayer } from "../stores/player";
 import { useUI, type MenuItem } from "../stores/ui";
 import type { BrowseItem, Track } from "../types";
 
-export function trackMenuItems(track: Track): MenuItem[] {
+export function trackMenuItems(track: Track, playlistName?: string): MenuItem[] {
   const lib = useLibrary.getState();
   const ui = useUI.getState();
   const liked = lib.isLiked(track.id);
   const dl = lib.downloads[track.id];
   const done = dl?.status === "done";
+  const playlistChoice = playlistName?.trim() ? { playlistFolder: playlistName } : undefined;
 
   const items: MenuItem[] = [
     {
@@ -116,10 +120,36 @@ export function trackMenuItems(track: Track): MenuItem[] {
         if (done && dl?.path) {
           requireReveal(dl.path);
         } else {
-          void startDownload(track);
+          void startDownload(track, undefined, playlistChoice);
         }
       },
     });
+    // A per-download format choice: the default above uses the settings, these pick one for this song only.
+    if (!done) {
+      const settings = useSettings.getState();
+      items.push({
+        label: "Download as",
+        icon: Download,
+        children: [
+          {
+            label: "M4A",
+            checked: settings.downloadFormat === "m4a",
+            action: () => void startDownload(track, undefined, { ...playlistChoice, format: "m4a" }),
+          },
+          {
+            label: `MP3 (${MP3_QUALITY_LABEL[settings.mp3Quality]})`,
+            checked: settings.downloadFormat === "mp3",
+            action: () => void startDownload(track, undefined, { ...playlistChoice, format: "mp3" }),
+          },
+          { label: "MP3 bitrate", header: true, separatorBefore: true },
+          ...MP3_QUALITIES.map((quality): MenuItem => ({
+            label: MP3_QUALITY_LABEL[quality],
+            checked: settings.downloadFormat === "mp3" && settings.mp3Quality === quality,
+                          action: () => void startDownload(track, undefined, { ...playlistChoice, format: "mp3", mp3Quality: quality }),
+          })),
+        ],
+      });
+    }
   }
 
   if (track.artistId) {
@@ -173,7 +203,7 @@ export function playlistMenuItems(playlist: Playlist, track: Track): MenuItem[] 
         useUI.getState().toast("Removed from playlist");
       },
     },
-    ...trackMenuItems(track),
+    ...trackMenuItems(track, playlist.name),
   ];
 }
 
@@ -286,7 +316,7 @@ export function confirmClearHistory(): void {
   });
 }
 
-export function downloadMenuItems(track: Track, path: string | null): MenuItem[] {
+export function downloadMenuItems(track: Track, path: string | null, item?: Pick<DownloadItem, "format" | "mp3Quality" | "playlistFolder">): MenuItem[] {
   return [
     {
       label: "Show in folder",
@@ -298,7 +328,12 @@ export function downloadMenuItems(track: Track, path: string | null): MenuItem[]
     {
       label: "Retry download",
       icon: RotateCcw,
-      action: () => void startDownload(track),
+      action: () =>
+        void startDownload(
+          track,
+          undefined,
+          item ? { format: item.format, mp3Quality: item.mp3Quality, playlistFolder: item.playlistFolder } : undefined
+        ),
     },
   ];
 }
@@ -345,7 +380,7 @@ export function browseMenuItems(item: BrowseItem): MenuItem[] {
       label: "Download all",
       icon: Download,
       separatorBefore: true,
-      action: () => void tracksOf().then((t) => downloadAll(t, `"${item.title}"`)).catch(failed),
+      action: () => void tracksOf().then((t) => downloadAll(t, `"${item.title}"`, album ? undefined : item.title)).catch(failed),
     },
     {
       label: "Copy link",

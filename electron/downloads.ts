@@ -11,6 +11,9 @@
  *     quitting does the same, so no half-written file survives
  *   - an M4A file gets the song's title, artist, album and cover written into it
  *     before it takes its name (a file that won't take them is kept untagged)
+ *   - an MP3 download runs the bundled ffmpeg encoder (libmp3lame) as a child
+ *     process after the bytes land, writes ID3v2.3 tags and cover art itself,
+ *     and keeps the original M4A if conversion fails (a "fallback" event)
  *   - progress + lifecycle events stream to the renderer over download:event
  */
 import { app } from "electron";
@@ -20,6 +23,31 @@ import { Readable } from "stream";
 import { pipeline } from "stream/promises";
 import { upgradeThumb } from "./artwork";
 import { writeM4aTags, type M4aTags } from "./m4a-tags";
+import { writeMp3Tags } from "./id3-tags";
+import { conversionReason, transcodeToMp3 } from "./mp3-encode";
+import { ENCODER_MISSING_MESSAGE, findEncoder } from "./encoder";
+import {
+  DEFAULT_DOWNLOAD_FORMAT,
+  DEFAULT_MP3_QUALITY,
+  isDownloadFormat,
+  isMp3Quality,
+  type DownloadFormat,
+  type Mp3Quality,
+} from "../src/lib/download-format";
+import {
+  downloadGroupFolderName,
+  isDownloadGrouping,
+  normalizeDownloadGrouping,
+  sanitizePlaylistFolderName,
+  type DownloadGrouping,
+} from "../src/lib/download-folders";
+import {
+  buildDownloadFilename,
+  normalizeDownloadNameOptions,
+  sanitizeDownloadFilename,
+  type DownloadNameOptions,
+} from "../src/lib/download-filenames";
+import { DownloadEtaTracker } from "../src/lib/download-eta";
 import { resolveStream } from "./music-service";
 import type { Track } from "../src/types";
 
@@ -34,10 +62,23 @@ const ATTEMPTS = 4;
 
 type QueueState =
   | { phase: "queued" }
-  | { phase: "running"; downloaded: number; total: number }
+  | { phase: "running" | "converting"; downloaded: number; total: number }
   | { phase: "failed"; reason: string };
 
-const queue: { track: Track; dir?: string; maxKbps?: number; exportCompat?: boolean }[] = [];
+const queue: {
+  track: Track;
+  dir?: string;
+  maxKbps?: number;
+  exportCompat?: boolean;
+  format: DownloadFormat;
+  mp3Quality: Mp3Quality;
+  /** Sanitized playlist folder name inside the download folder, when enabled. */
+  playlistFolder?: string;
+  /** File name parts, order and playlist number choice for this download. */
+  nameOptions: DownloadNameOptions;
+  /** Folder grouping choice for this download: off, artist, genre, album or playlist. */
+  downloadGrouping: DownloadGrouping;
+}[] = [];
 const state = new Map<string, QueueState>();
 const controllers = new Map<string, AbortController>();
 /** Partial files of the transfers running now, removed at once if the app quits mid-download. */
@@ -107,12 +148,16 @@ function abortable<T>(work: Promise<T>, signal: AbortSignal): Promise<T> {
 }
 
 export interface DownloadEvent {
-  type: "queued" | "start" | "progress" | "done" | "failed" | "cancelled";
+  type: "queued" | "start" | "progress" | "converting" | "done" | "fallback" | "failed" | "cancelled";
   id: string;
   downloaded?: number;
   total?: number;
   path?: string;
   reason?: string;
+  /** Set on progress events while the encoder is converting (not on the download stage). */
+  stage?: "downloading" | "converting";
+  /** Estimated seconds left from real bytes and real speed; null when no safe estimate exists. */
+  etaSeconds?: number | null;
 }
 
 type Listener = (e: DownloadEvent) => void;
@@ -136,9 +181,9 @@ export function queueSnapshot(): { id: string; phase: string; downloaded?: numbe
   const out: { id: string; phase: string; downloaded?: number; total?: number; reason?: string }[] = [];
   for (const q of queue) out.push({ id: q.track.id, phase: "queued" });
   for (const [id, st] of state) {
-    if (st.phase === "queued") out.push({ id, phase: "queued" });
-    else if (st.phase === "running") out.push({ id, phase: "running", downloaded: st.downloaded, total: st.total });
-    else out.push({ id, phase: "failed", reason: st.reason });
+    if (st.phase === "failed") out.push({ id, phase: "failed", reason: st.reason });
+    else if (st.phase === "queued") out.push({ id, phase: "queued" });
+    else out.push({ id, phase: st.phase, downloaded: st.downloaded, total: st.total });
   }
   return out;
 }
@@ -156,15 +201,9 @@ export function exportDownloadDir(): string {
   return path.join(app.getPath("music"), "ByTune");
 }
 
-/** Exported for security regression tests — the production path is internal. */
+/** Exported for security regression tests; the shared cleaner is the production path. */
 export function sanitizeFilename(name: string): string {
-  // Bidi/format controls (U+202A–U+202E etc.) would let a hostile title
-  // visually masquerade the file extension in Explorer.
-  const s = name.replace(/[\\/:*?"<>|\x00-\x1f\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff]/g, "_").replace(/\s+/g, " ").trim();
-  const bounded = (s || "track").slice(0, 120);
-  // A stem that is exactly a reserved Windows device name fails or misbehaves
-  // on write — pad it so it becomes an ordinary file name.
-  return /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\..*)?$/i.test(bounded) ? `_${bounded}` : bounded;
+  return sanitizeDownloadFilename(name);
 }
 
 /** Claim a free name for a finished file by creating it exclusively, so two downloads of
@@ -181,6 +220,45 @@ function claimName(dir: string, base: string): string {
       if ((err as NodeJS.ErrnoException).code !== "EEXIST") throw err;
     }
   }
+}
+
+/**
+ * Resolve the folder a playlist download writes into. The folder is always one
+ * direct child of `baseDir`, named after the sanitized playlist name. An existing
+ * directory is reused; a non-directory with that name (a file or a symlink) is
+ * left untouched and a numbered name is used instead. Symlinks are never followed.
+ */
+export async function ensurePlaylistFolder(baseDir: string, name: string): Promise<string> {
+  const base = path.resolve(baseDir);
+  await fs.promises.mkdir(base, { recursive: true });
+  const safe = sanitizePlaylistFolderName(name);
+  for (let n = 1; n < 1000; n++) {
+    const folderName = n === 1 ? safe : `${safe} (${n})`;
+    const candidate = path.resolve(base, folderName);
+    if (path.dirname(candidate) !== base) throw new Error("Invalid playlist folder");
+    let existing: fs.Stats | null = null;
+    try {
+      existing = await fs.promises.lstat(candidate);
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code !== "ENOENT") throw err;
+    }
+    if (existing) {
+      if (existing.isDirectory()) return candidate;
+      continue;
+    }
+    try {
+      await fs.promises.mkdir(candidate);
+      return candidate;
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code === "EEXIST") {
+        const raced = await fs.promises.lstat(candidate).catch(() => null);
+        if (raced?.isDirectory()) return candidate;
+        continue;
+      }
+      throw err;
+    }
+  }
+  throw new Error("Couldn't create playlist folder");
 }
 
 /** One request for the bytes from `from` on, written into `part`. A stall aborts it. */
@@ -225,16 +303,117 @@ export function addDownloadListener(fn: Listener): () => void {
   return () => listeners.delete(fn);
 }
 
+const TRACK_ID = /^[A-Za-z0-9_-]{1,64}$/;
+const TRACK_TEXT_MAX = 500;
+
+function cleanTrackText(value: unknown, max = TRACK_TEXT_MAX): string {
+  if (typeof value !== "string") return "";
+  return value.replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ").trim().slice(0, max);
+}
+
+/**
+ * A download request arrives over IPC, so every field is checked and rebuilt
+ * fresh: the id is the temp file's name (no separators allowed) and text
+ * fields are bounded so a hostile track cannot smuggle paths or giant tags.
+ */
+export function validateDownloadTrack(raw: unknown): Track {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) throw new Error("Invalid download track");
+  const o = raw as Record<string, unknown>;
+  if (typeof o.id !== "string" || !TRACK_ID.test(o.id)) throw new Error("Invalid download track");
+  const title = cleanTrackText(o.title);
+  const artist = cleanTrackText(o.artist);
+  if (!title || !artist) throw new Error("Invalid download track");
+  const duration =
+    typeof o.duration === "number" && Number.isFinite(o.duration) && o.duration >= 0 ? Math.min(o.duration, 24 * 3600) : 0;
+  const thumb = typeof o.thumb === "string" && /^https?:\/\//i.test(o.thumb) ? o.thumb.slice(0, 2048) : "";
+  const track: Track = { id: o.id, title, artist, duration, thumb };
+  const album = cleanTrackText(o.album);
+  if (album) track.album = album;
+  const genre = cleanTrackText(o.genre, 200);
+  if (genre) track.genre = genre;
+  if (typeof o.trackNumber === "number" && Number.isInteger(o.trackNumber) && o.trackNumber >= 1 && o.trackNumber <= 999) {
+    track.trackNumber = o.trackNumber;
+  }
+  const year = typeof o.year === "string" ? o.year.trim() : typeof o.year === "number" ? String(o.year) : "";
+  if (/^\d{4}$/.test(year)) track.year = year;
+  return track;
+}
+
+/**
+ * Keep the downloaded original when MP3 conversion fails: tag it as M4A when
+ * its container is mp4, give it its final name in `dir`, and return the path.
+ * Exported for the fallback test; the fallback path in runDownload uses it.
+ */
+export async function saveOriginalDownload(
+  dir: string,
+  track: Track,
+  part: string,
+  ext: string,
+  cover?: M4aTags["cover"],
+  nameOptions?: Partial<DownloadNameOptions>
+): Promise<string> {
+  const safeExt = ext === ".webm" ? ".webm" : ".m4a";
+  if (safeExt === ".m4a") {
+    try {
+      await writeM4aTags(part, {
+        title: track.title,
+        artist: track.artist,
+        album: track.album || undefined,
+        genre: track.genre || undefined,
+        cover,
+      });
+    } catch (err) {
+      console.warn(`[bytune] download ${track.id}: tags not written:`, err instanceof Error ? err.message : err);
+    }
+  }
+  const fileBase = buildDownloadFilename(track, nameOptions);
+  const dest = claimName(dir, `${fileBase}${safeExt}`);
+  try {
+    await fs.promises.rename(part, dest);
+  } catch (err) {
+    await fs.promises.rm(dest, { force: true }).catch(() => undefined);
+    throw err;
+  }
+  return dest;
+}
+
 /**
  * Queue a track. Throws when it is already saved, queued or running — the
  * caller decides what that means for its own UI.
  */
-export function enqueueDownload(track: Track, dirOverride?: string, maxKbps?: number, exportCompat?: boolean): "queued" {
+export function enqueueDownload(
+  track: Track,
+  dirOverride?: string,
+  maxKbps?: number,
+  exportCompat?: boolean,
+  format?: DownloadFormat,
+  mp3Quality?: Mp3Quality,
+  playlistFolder?: string,
+  nameOptions?: unknown,
+  downloadGrouping?: unknown
+): "queued" {
   if (resetTask) throw new Error("Downloads reset in progress");
-  if (isDownloading(track.id)) throw new Error("Already downloading this track");
-  queue.push({ track, dir: dirOverride, maxKbps, exportCompat: exportCompat === true });
-  state.set(track.id, { phase: "queued" });
-  emit({ type: "queued", id: track.id });
+  if (format !== undefined && !isDownloadFormat(format)) throw new Error("Invalid download format");
+  if (mp3Quality !== undefined && !isMp3Quality(mp3Quality)) throw new Error("Invalid MP3 quality");
+  if (playlistFolder !== undefined && typeof playlistFolder !== "string") throw new Error("Invalid playlist folder");
+  if (downloadGrouping !== undefined && !isDownloadGrouping(downloadGrouping)) throw new Error("Invalid download grouping");
+  const clean = validateDownloadTrack(track);
+  if (isDownloading(clean.id)) throw new Error("Already downloading this track");
+  const dir = typeof dirOverride === "string" ? dirOverride : undefined;
+  const cap = typeof maxKbps === "number" && Number.isFinite(maxKbps) && maxKbps > 0 ? maxKbps : undefined;
+  queue.push({
+    track: clean,
+    dir,
+    maxKbps: cap,
+    exportCompat: exportCompat === true,
+    format: format ?? DEFAULT_DOWNLOAD_FORMAT,
+    mp3Quality: mp3Quality ?? DEFAULT_MP3_QUALITY,
+    playlistFolder: playlistFolder === undefined ? undefined : sanitizePlaylistFolderName(playlistFolder),
+    nameOptions: normalizeDownloadNameOptions(nameOptions ?? {}),
+    downloadGrouping: normalizeDownloadGrouping(downloadGrouping),
+  });
+  state.set(clean.id, { phase: "queued" });
+  emit({ type: "queued", id: clean.id });
   void drain();
   return "queued";
 }
@@ -261,7 +440,7 @@ async function drain(): Promise<void> {
     const next = queue.shift();
     if (!next) break;
     active++;
-    const worker = runDownload(next.track, next.dir, next.maxKbps, next.exportCompat)
+    const worker = runDownload(next.track, next.dir, next.maxKbps, next.exportCompat, next.format, next.mp3Quality, next.playlistFolder, next.nameOptions, next.downloadGrouping)
       .catch((err: unknown) => {
         const reason = err instanceof Error ? err.message : String(err);
         if (reason !== "cancelled") {
@@ -283,16 +462,96 @@ async function drain(): Promise<void> {
   }
 }
 
-async function runDownload(track: Track, dirOverride?: string, maxKbps?: number, exportCompat?: boolean): Promise<void> {
+/** Apply safe folder segments one at a time under `baseDir`. */
+async function ensureDownloadFolder(baseDir: string, segments: string[]): Promise<string> {
+  let dir = baseDir;
+  for (const segment of segments) dir = await ensurePlaylistFolder(dir, segment);
+  return dir;
+}
+
+/** Folder segments for one download, preserving the old behavior when grouping is off. */
+function downloadFolderSegments(
+  grouping: DownloadGrouping,
+  track: Track,
+  playlistFolder: string | undefined,
+  nameOptions: DownloadNameOptions
+): string[] {
+  if (grouping === "off") return playlistFolder === undefined ? [] : [playlistFolder];
+  if (grouping === "playlist") {
+    const playlistName = nameOptions.playlistName?.trim() || playlistFolder;
+    const group = downloadGroupFolderName(track, "playlist", playlistName);
+    return group ? [group] : [];
+  }
+  const group = downloadGroupFolderName(track, grouping, nameOptions.playlistName);
+  const segments: string[] = [];
+  if (playlistFolder !== undefined) segments.push(playlistFolder);
+  if (group) segments.push(group);
+  return segments;
+}
+
+async function runDownload(
+  track: Track,
+  dirOverride: string | undefined,
+  maxKbps: number | undefined,
+  exportCompat: boolean | undefined,
+  format: DownloadFormat,
+  mp3Quality: Mp3Quality,
+  playlistFolder: string | undefined,
+  nameOptions: DownloadNameOptions,
+  downloadGrouping: DownloadGrouping
+): Promise<void> {
   const ctrl = new AbortController();
   controllers.set(track.id, ctrl);
   let part = "";
+  let tmpOut = "";
+  let tmpExport = "";
+  let stallTimer: NodeJS.Timeout | null = null;
   const checkCancelled = (): void => { if (ctrl.signal.aborted) throw new Error("cancelled"); };
   try {
-    const dir = exportCompat ? exportDownloadDir() : dirOverride && dirOverride.trim() ? dirOverride : await defaultDownloadDir();
+    // The chosen download folder always holds the primary file (and the playlist folder).
+    // Export compatible downloads only adds a copy in the Music library afterwards.
+    const baseDir = dirOverride && dirOverride.trim() ? dirOverride : await defaultDownloadDir();
+    checkCancelled();
+    const segments = downloadFolderSegments(downloadGrouping, track, playlistFolder, nameOptions);
+    const dir = await ensureDownloadFolder(baseDir, segments);
     checkCancelled();
     await fs.promises.mkdir(dir, { recursive: true });
     checkCancelled();
+
+    const copyToExport = async (source: string): Promise<void> => {
+      if (!exportCompat) return;
+      checkCancelled();
+      try {
+        const exportBase = exportDownloadDir();
+        const exportDir = await ensureDownloadFolder(exportBase, segments);
+        await fs.promises.mkdir(exportDir, { recursive: true });
+        checkCancelled();
+        if (path.resolve(exportDir) === path.resolve(dir)) return;
+        tmpExport = path.join(exportDir, `.bytune-export-${track.id}.part`);
+        partials.add(tmpExport);
+        await fs.promises.copyFile(source, tmpExport);
+        checkCancelled();
+        const exportDest = claimName(exportDir, path.basename(source));
+        try {
+          await fs.promises.rename(tmpExport, exportDest);
+        } catch (err) {
+          await fs.promises.rm(exportDest, { force: true }).catch(() => undefined);
+          throw err;
+        }
+        partials.delete(tmpExport);
+        tmpExport = "";
+      } catch (err) {
+        checkCancelled();
+        // The primary file is already saved; a failed export copy must not fail the download.
+        console.warn(`[bytune] download ${track.id}: Music/ByTune copy failed:`, err instanceof Error ? err.message : err);
+        if (tmpExport) {
+          const file = tmpExport;
+          tmpExport = "";
+          partials.delete(file);
+          await fs.promises.rm(file, { force: true }).catch(() => undefined);
+        }
+      }
+    };
 
     // Downloads ask for an mp4/AAC rendition (the most portable container);
     // the resolver still falls back to the best available if a track has none,
@@ -301,20 +560,40 @@ async function runDownload(track: Track, dirOverride?: string, maxKbps?: number,
     let stream = await abortable(resolveStream(track.id, true, maxKbps, true), ctrl.signal);
     checkCancelled();
     // Named by the track id, the part is this song's own: one left by a download the app
-    // was quit in the middle of is simply started over.
+    // was quit in the middle of is simply started over. The id was checked in enqueueDownload.
     part = path.join(dir, `.bytune-${track.id}.part`);
     partials.add(part);
     emit({ type: "start", id: track.id });
     state.set(track.id, { phase: "running", downloaded: 0, total: 0 });
 
+    const fileBase = buildDownloadFilename(track, nameOptions);
+    const eta = new DownloadEtaTracker();
     let lastEmit = 0;
+    // A stalled transfer sends no chunks, so clear the shown time after a
+    // short silence. No invented estimate: this event carries etaSeconds null.
+    const clearStallTimer = (): void => {
+      if (stallTimer) {
+        clearTimeout(stallTimer);
+        stallTimer = null;
+      }
+    };
     const progress = (downloaded: number, total: number): void => {
       if (ctrl.signal.aborted) return;
       const now = Date.now();
+      const est = eta.add(now, downloaded, total);
+      clearStallTimer();
+      stallTimer = setTimeout(() => {
+        stallTimer = null;
+        if (ctrl.signal.aborted) return;
+        const cur = state.get(track.id);
+        if (!cur || cur.phase !== "running") return;
+        emit({ type: "progress", id: track.id, downloaded: cur.downloaded, total: cur.total, etaSeconds: null });
+      }, 4_000);
+      stallTimer.unref?.();
       if (now - lastEmit > 250) {
         lastEmit = now;
         state.set(track.id, { phase: "running", downloaded, total });
-        emit({ type: "progress", id: track.id, downloaded, total });
+        emit({ type: "progress", id: track.id, downloaded, total, etaSeconds: est.etaSeconds });
       }
     };
     for (let attempt = 1; ; attempt++) {
@@ -339,17 +618,126 @@ async function runDownload(track: Track, dirOverride?: string, maxKbps?: number,
     checkCancelled();
 
     const ext = /webm|opus/i.test(stream.mime) ? ".webm" : ".m4a";
+
+    if (format === "mp3") {
+      // The bytes are on disk; the encoder now runs as a child process beside this queue.
+      state.set(track.id, { phase: "converting", downloaded: 0, total: 0 });
+      emit({ type: "converting", id: track.id });
+
+      let cover: M4aTags["cover"];
+      try {
+        cover = await coverFor(track, ctrl.signal);
+      } catch {
+        cover = undefined;
+      }
+      checkCancelled();
+
+      tmpOut = path.join(dir, `.bytune-${track.id}.tmp.mp3`);
+      partials.add(tmpOut);
+      let converted = false;
+      let mp3Dest = "";
+      let failure = "";
+      try {
+        const encoder = findEncoder({
+          isPackaged: app.isPackaged === true,
+          resourcesPath: typeof process.resourcesPath === "string" ? process.resourcesPath : "",
+          appPath: typeof app.getAppPath === "function" ? app.getAppPath() : "",
+          platform: process.platform ?? "",
+          arch: process.arch ?? "",
+        });
+        if (!encoder) throw new Error(ENCODER_MISSING_MESSAGE);
+        const durationMs = track.duration > 0 ? Math.round(track.duration * 1000) : 0;
+        let lastConvEmit = 0;
+        await transcodeToMp3({
+          input: part,
+          output: tmpOut,
+          quality: mp3Quality,
+          encoderPath: encoder,
+          durationSec: track.duration,
+          signal: ctrl.signal,
+          onProgress: (ratio) => {
+            if (ctrl.signal.aborted) return;
+            const now = Date.now();
+            if (now - lastConvEmit < 250) return;
+            lastConvEmit = now;
+            const done = Math.round(ratio * durationMs);
+            state.set(track.id, { phase: "converting", downloaded: done, total: durationMs });
+            emit({ type: "progress", id: track.id, downloaded: done, total: durationMs, stage: "converting", etaSeconds: null });
+          },
+        });
+        checkCancelled();
+        // Tags are written by ByTune here, never passed to the encoder as command-line arguments.
+        try {
+          await writeMp3Tags(tmpOut, {
+            title: track.title,
+            artist: track.artist,
+            album: track.album || undefined,
+            genre: track.genre || undefined,
+            trackNumber: track.trackNumber,
+            year: track.year,
+            cover,
+          });
+        } catch (err) {
+          console.warn(`[bytune] download ${track.id}: MP3 tags not written:`, err instanceof Error ? err.message : err);
+        }
+        checkCancelled();
+        const dest = claimName(dir, `${fileBase}.mp3`);
+        try {
+          await fs.promises.rename(tmpOut, dest);
+        } catch (err) {
+          await fs.promises.rm(dest, { force: true }).catch(() => undefined);
+          throw err;
+        }
+        partials.delete(tmpOut);
+        tmpOut = "";
+        partials.delete(part);
+        await fs.promises.rm(part, { force: true }).catch(() => undefined);
+        part = "";
+        mp3Dest = dest;
+        converted = true;
+      } catch (err) {
+        checkCancelled();
+        failure = conversionReason(err);
+        await fs.promises.rm(tmpOut, { force: true }).catch(() => undefined);
+        await fs.promises.rm(`${tmpOut}.tagging`, { force: true }).catch(() => undefined);
+        partials.delete(tmpOut);
+        tmpOut = "";
+      }
+      if (converted) {
+        await copyToExport(mp3Dest);
+        state.delete(track.id);
+        emit({ type: "done", id: track.id, path: mp3Dest });
+        return;
+      }
+
+      // Conversion failed: keep the downloaded original, tagged as M4A (or in its own
+      // container when the resolver had no mp4 rendition), so the song is never lost.
+      const fallbackDest = await saveOriginalDownload(dir, track, part, ext, cover, nameOptions);
+      partials.delete(part);
+      part = "";
+      await copyToExport(fallbackDest);
+      state.delete(track.id);
+      emit({ type: "fallback", id: track.id, path: fallbackDest, reason: failure || "MP3 conversion failed" });
+      return;
+    }
+
     // The song's details go into the file itself, so other players and phones show them.
     if (ext === ".m4a") {
       try {
         const cover = await coverFor(track, ctrl.signal);
-        await writeM4aTags(part, { title: track.title, artist: track.artist, album: track.album || undefined, cover });
+        await writeM4aTags(part, {
+          title: track.title,
+          artist: track.artist,
+          album: track.album || undefined,
+          genre: track.genre || undefined,
+          cover,
+        });
       } catch (err) {
         console.warn(`[bytune] download ${track.id}: tags not written:`, err instanceof Error ? err.message : err);
       }
       checkCancelled();
     }
-    const dest = claimName(dir, `${sanitizeFilename(`${track.artist} - ${track.title}`)}${ext}`);
+    const dest = claimName(dir, `${fileBase}${ext}`);
     try {
       await fs.promises.rename(part, dest); // replaces the empty file that claimed the name
     } catch (err) {
@@ -357,15 +745,19 @@ async function runDownload(track: Track, dirOverride?: string, maxKbps?: number,
       throw err;
     }
     partials.delete(part);
+    part = "";
+    await copyToExport(dest);
     // A completed audio file belongs to the user now.
     state.delete(track.id);
     emit({ type: "done", id: track.id, path: dest });
   } catch (err) {
     // Remove the partial file so no broken audio is left behind. Finished
     // files are never touched.
-    if (part) {
-      partials.delete(part);
-      await fs.promises.rm(part, { force: true }).catch(() => undefined);
+    for (const file of [part, tmpOut, tmpExport]) {
+      if (!file) continue;
+      partials.delete(file);
+      await fs.promises.rm(file, { force: true }).catch(() => undefined);
+      await fs.promises.rm(`${file}.tagging`, { force: true }).catch(() => undefined);
     }
     if (ctrl.signal.aborted) {
       state.delete(track.id);
@@ -374,6 +766,10 @@ async function runDownload(track: Track, dirOverride?: string, maxKbps?: number,
     }
     throw err;
   } finally {
+    if (stallTimer) {
+      clearTimeout(stallTimer);
+      stallTimer = null;
+    }
     controllers.delete(track.id);
   }
 }

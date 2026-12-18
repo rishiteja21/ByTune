@@ -18,7 +18,7 @@ export function DownloadBadge({ id }: { id: string }) {
   if (!dl) return null;
   if (dl.status === "downloading") {
     return (
-      <span className="p-1.5 rounded-md text-ink-hi" title="Downloading…">
+      <span className="p-1.5 rounded-md text-ink-hi" title={dl.stage === "converting" ? "Converting to MP3..." : "Downloading..."}>
         <Loader2 className="w-4 h-4 animate-spin" />
       </span>
     );

@@ -47,6 +47,7 @@ test("actual main reset IPC clears files and stops the real stats timer", async 
         if (name === "./rooms") return { onRoomChange() {}, forgetAccount() {}, leaveRoom: async () => ({}), roomView: () => ({ state: null }) };
         if (name === "./google-auth") return { signOut: async () => {}, needsSignIn: () => false, identity: () => null };
         if (name === "./rooms-auth") return { signOut: async () => {} };
+        if (name === "./ipc") return loaded.ipc;
         if (name.startsWith("../src/")) return srcModule(name);
         if (name.startsWith("./")) return {};
         return require(name);
@@ -59,6 +60,7 @@ test("actual main reset IPC clears files and stops the real stats timer", async 
     loaded.stats = await load("stats");
     loaded.transition = await load("data-transition");
     loaded.transition.initializeOwner();
+    loaded.ipc = await load("ipc");
     const main = await load("main", "\nexport { registerIpc };\n");
     main.registerIpc();
     const invoke = (name, ...args) => handlers.get(name)({}, ...args);

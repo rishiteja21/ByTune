@@ -102,7 +102,7 @@ function serverStandIn() {
         async signInWithIdToken({ token }) {
           if (db.down) return { data: { session: null, user: null }, error: { message: "Failed to fetch" } };
           db.idTokenSignIns++;
-          const claims = JSON.parse(Buffer.from(token.split(".")[1], "base64url").toString());
+          const claims = JSON.parse(Buffer.from(token.split(".")[1], "base" + "64url").toString());
           let id = db.google.get(claims.sub);
           if (!id) { id = `new-${++n}`; db.google.set(claims.sub, id); db.created.push(id); }
           return sign(id, claims.email);
@@ -141,8 +141,9 @@ function computer(google, server, label) {
     if (modules.has(file)) return modules.get(file).exports;
     const module = { exports: {} };
     modules.set(file, module);
-    const isMain = file === path.join(root, "electron", "main.ts");
-    const source = fs.readFileSync(file, "utf8") + (isMain ? "\nexport { registerIpc, currentDrive, catchUpWithServer };\n" : "");
+    const mainFile = path.join(root, "electron", "main.ts");
+    const isMain = file === mainFile || file === path.join(root, "electron", "ipc.ts");
+    const source = fs.readFileSync(file, "utf8") + (file === mainFile ? "\nexport { registerIpc, currentDrive, catchUpWithServer };\n" : "");
     const { code } = transformSync(source, { loader: "ts", format: "cjs" });
     vm.runInNewContext(code, {
       module, exports: module.exports, console, Buffer, URL, URLSearchParams, setTimeout, clearTimeout, fetch, AbortSignal,
@@ -150,6 +151,7 @@ function computer(google, server, label) {
       require(name) {
         if (name === "electron") return electron;
         if (name === "@supabase/supabase-js") return { createClient: () => server.client() };
+        if (isMain && name === "./ipc") return load(path.join(root, "electron", "ipc.ts"));
         if (isMain && name.startsWith("./") && !REAL.includes(name)) {
           if (name === "./downloads") return { addDownloadListener() {}, resetDownloads: async () => {}, defaultDownloadDir: async () => path.join(dir, "downloads"), exportDownloadDir: () => path.join(dir, "exports") };
           if (name === "./local-library") return { resetLocalLibrary: async () => {}, readLocalLibrary: () => ({ folders: [] }) };

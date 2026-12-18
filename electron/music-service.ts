@@ -679,16 +679,34 @@ export async function getAlbum(albumId: string): Promise<{ album: Album; tracks:
   // The header line reads "Album • Artist • 2014" (older shape) or the strapline
   // carries the artist while the subtitle keeps "Album • 2014". Split like the
   // mobile DetailScreen does.
+  const releaseTypes = new Set(["album", "single", "ep"]);
+  const tally = /[\d.,]+\s*[KMB]?\s+(plays|views|likes|songs|tracks|subscribers|hours?|minutes?|seconds?)\b.*/i;
+  const duration = /^\d+(?::\d{2}){1,2}$/;
+  const realText = (value: unknown): string => {
+    const text = typeof value === "string" ? value.trim() : "";
+    const lower = text.toLowerCase();
+    return !text || lower === "unknown album" || lower === "unknown artist" ? "" : text;
+  };
   const lines = (parsed.header?.subtitle ?? "")
     .split("•")
     .map((p) => p.trim())
     .filter(Boolean);
-  const releaseType = lines.find((l) => ["album", "single", "ep"].includes(l.toLowerCase()));
+  const releaseType = lines.find((l) => releaseTypes.has(l.toLowerCase()));
   const year = [...lines].reverse().find((l) => /^\d{4}$/.test(l));
-  const artist = lines.find((l) => l !== releaseType && l !== year) || parsed.tracks[0]?.artist || "Unknown artist";
+  const headerTitle = realText(parsed.header?.title);
+  const headerArtist =
+    lines.find((l) => {
+      const lower = l.toLowerCase();
+      return !releaseTypes.has(lower) && !tally.test(l) && !/^\d{4}$/.test(l) && !duration.test(l);
+    }) || "";
+  const rowArtists = parsed.tracks.map((t) => realText(t.artist)).filter(Boolean);
+  const rowAlbums = parsed.tracks.map((t) => realText(t.album)).filter(Boolean);
+  const realArtist = headerArtist || rowArtists[0] || "";
+  const releaseAlbum = headerTitle || rowAlbums[0] || "";
+  const artist = realArtist || "Unknown artist";
   const albumInfo: Album = {
     id: albumId,
-    title: parsed.header?.title || parsed.tracks[0]?.album || "Unknown album",
+    title: releaseAlbum || "Unknown album",
     artist,
     year,
     thumb: parsed.header?.thumb || parsed.tracks[0]?.thumb || "",
@@ -696,7 +714,24 @@ export async function getAlbum(albumId: string): Promise<{ album: Album; tracks:
     description: parsed.description,
     artistId: parsed.header?.artistId,
   };
-  return { album: albumInfo, tracks: parsed.tracks };
+  // Track numbers follow the album's own order; the year is the release's, when YouTube lists one.
+  // Rows on an album page can omit the album title or carry the parser's Unknown artist fallback.
+  // Fill them only from real release metadata so file tags never get a fake Unknown value.
+  const tracks = parsed.tracks.map((t, i) => {
+    const rowArtist = realText(t.artist);
+    const rowAlbum = realText(t.album);
+    const next: Track = {
+      ...t,
+      artist: rowArtist || realArtist || t.artist,
+      trackNumber: i + 1,
+      year: albumInfo.year ?? t.year,
+    };
+    if (rowAlbum) next.album = rowAlbum;
+    else if (releaseAlbum) next.album = releaseAlbum;
+    else delete next.album;
+    return next;
+  });
+  return { album: albumInfo, tracks };
 }
 
 /**
@@ -1224,6 +1259,7 @@ const resolving = new Map<string, Promise<ResolvedStream>>();
 export function localGainDb(id: string): number | null {
   return localTrackById(id)?.gainDb ?? null;
 }
+
 
 export function resolveStream(
   videoId: string,

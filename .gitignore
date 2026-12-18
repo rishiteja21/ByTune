@@ -48,3 +48,6 @@ phase*-rect-results.json
 
 # Per-run temp dir for tests (scripts/with-test-temp.mjs)
 .test-tmp/
+
+# MP3 encoder binaries fetched at build time (scripts/fetch-encoder.mjs); never committed
+vendor/ffmpeg/
