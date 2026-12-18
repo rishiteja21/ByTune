@@ -24,11 +24,13 @@ function PlaylistTrackRow({
   index,
   numbered,
   queue,
+  playlistName,
 }: {
   song: Track;
   index: number;
   numbered: boolean;
   queue: Track[];
+  playlistName: string;
 }) {
   const playQueue = usePlayer((s) => s.playQueue);
   const openContextMenu = useUI((s) => s.openContextMenu);
@@ -36,7 +38,7 @@ function PlaylistTrackRow({
   const drag = useDrag({ track: song });
   const state = useTrackPlayback(song.id);
   const openMenu = (x: number, y: number): void => {
-    openContextMenu(x, y, trackMenuItems(song));
+    openContextMenu(x, y, trackMenuItems(song, playlistName));
   };
   return (
     <div
@@ -191,7 +193,7 @@ export function RemotePlaylistView({ playlistId }: { playlistId: string }) {
           <div>
             {tracks.map((song, i) => (
               <div key={`${song.id}-${i}`}>
-                <PlaylistTrackRow song={song} index={i} numbered queue={tracks} />
+                <PlaylistTrackRow song={song} index={i} numbered queue={tracks} playlistName={page.title} />
                 {i < tracks.length - 1 && <div className="h-px bg-ink-hi/[0.05] ml-[112px] mr-3" />}
               </div>
             ))}

@@ -45,6 +45,7 @@ function MatchRow({
   index,
   onPlay,
   onHover,
+  playlistName,
 }: {
   song: ImportSong;
   state: MatchState | undefined;
@@ -52,6 +53,7 @@ function MatchRow({
   onPlay: () => void;
   /** the pointer came onto this row: the list's light moves to it (none for a song that can't play) */
   onHover: (row: HTMLElement, thumb: string | null | undefined) => void;
+  playlistName: string;
 }) {
   const track = state?.state === "matched" ? state.track : null;
   const currentId = usePlayer((s) => s.queue[s.index]?.id ?? null);
@@ -62,7 +64,7 @@ function MatchRow({
   const current = !!track && currentId === track.id;
   const thumb = song.thumb || track?.thumb || "";
   const openMenu = (x: number, y: number): void => {
-    if (track) useUI.getState().openContextMenu(x, y, trackMenuItems(track));
+    if (track) useUI.getState().openContextMenu(x, y, trackMenuItems(track, playlistName));
   };
   const status =
     !state || state.state === "matching" ? "Finding…" : state.state === "missing" ? "Not on YouTube Music" : state.state === "failed" ? "Couldn't check" : null;
@@ -387,7 +389,7 @@ export function MatchedPlaylistView({
             {rowLight.light}
             {songs.map((song, i) => (
               <div key={`${song.spotifyId ?? song.title}-${i}`}>
-                <MatchRow song={song} state={states[i]} index={i} onPlay={() => usePlayer.getState().playQueue(matched, position[i])} onHover={rowLight.hover} />
+                <MatchRow song={song} state={states[i]} index={i} playlistName={name} onPlay={() => usePlayer.getState().playQueue(matched, position[i])} onHover={rowLight.hover} />
                 {i < songs.length - 1 && <div className="h-px bg-ink-hi/[0.05] ml-[112px] mr-3" />}
               </div>
             ))}
