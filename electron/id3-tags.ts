@@ -13,6 +13,7 @@ export interface Mp3Tags {
   title: string;
   artist: string;
   album?: string;
+  genre?: string;
   trackNumber?: number;
   trackTotal?: number;
   year?: string;
@@ -101,6 +102,7 @@ export function buildId3v23(tags: Mp3Tags): Buffer {
   add(textFrame("TIT2", tags.title));
   add(textFrame("TPE1", tags.artist));
   add(textFrame("TALB", tags.album));
+  add(textFrame("TCON", tags.genre));
 
   const track =
     typeof tags.trackNumber === "number" && Number.isInteger(tags.trackNumber) && tags.trackNumber >= 1 && tags.trackNumber <= 999

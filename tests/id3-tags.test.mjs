@@ -58,6 +58,7 @@ test("buildId3v23: title, artist, album, track number, year and cover", () => {
   assert.equal(textOf(frames.get("TIT2")), "Halo Drive");
   assert.equal(textOf(frames.get("TPE1")), "ByTune");
   assert.equal(textOf(frames.get("TALB")), "Fixtures");
+  assert.equal(frames.has("TCON"), false, "no genre unless given");
   assert.equal(textOf(frames.get("TRCK")), "3/12");
   assert.equal(textOf(frames.get("TYER")), "2024");
   const apic = apicOf(frames.get("APIC"));
@@ -68,6 +69,10 @@ test("buildId3v23: title, artist, album, track number, year and cover", () => {
 test("buildId3v23: optional fields are omitted, not faked", () => {
   const minimal = readFrames(buildId3v23({ title: "Only Title", artist: "Only Artist" }));
   assert.deepEqual([...minimal.keys()].sort(), ["TIT2", "TPE1"]);
+  for (const genre of ["", "   ", undefined]) {
+    const f = readFrames(buildId3v23({ title: "T", artist: "A", genre }));
+    assert.equal(f.has("TCON"), false, JSON.stringify(genre));
+  }
 
   const trackOnly = readFrames(buildId3v23({ title: "T", artist: "A", trackNumber: 7 }));
   assert.equal(textOf(trackOnly.get("TRCK")), "7");
@@ -87,6 +92,17 @@ test("buildId3v23: optional fields are omitted, not faked", () => {
     const f = readFrames(buildId3v23({ title: "T", artist: "A", year }));
     assert.equal(f.has("TYER"), false, `year ${JSON.stringify(year)}`);
   }
+});
+
+test("buildId3v23: genre frame is cleaned, Unicode safe and bounded", () => {
+  const frames = readFrames(buildId3v23({ title: "T", artist: "A", genre: "  Electronic\u0000\n " }));
+  assert.equal(textOf(frames.get("TCON")), "Electronic");
+  const unicode = readFrames(buildId3v23({ title: "T", artist: "A", genre: "इलेक्ट्रॉनिक" }));
+  assert.equal(textOf(unicode.get("TCON")), "इलेक्ट्रॉनिक");
+  const long = readFrames(buildId3v23({ title: "T", artist: "A", genre: "\u{1F3B5}".repeat(400) }));
+  const value = textOf(long.get("TCON"));
+  assert.equal(Array.from(value).length, 255, "counted in code points, not UTF-16 units");
+  assert.equal(value.includes("\uFFFD"), false, "no surrogate pair was split");
 });
 
 test("buildId3v23: text is cleaned, Unicode safe and bounded", () => {
@@ -122,15 +138,17 @@ test("buildId3v23: invalid covers are left out rather than embedded", () => {
 });
 
 test("stripId3v2 and tagMp3: audio bytes are preserved and old tags replaced", () => {
-  const first = tagMp3(TONE, { ...TAGS, cover: JPEG });
+  const first = tagMp3(TONE, { ...TAGS, genre: "Electronic", cover: JPEG });
   assert.equal(Buffer.compare(stripId3v2(first), TONE), 0, "untagging returns the original audio byte for byte");
   const parsedFirst = readFrames(first);
   assert.equal(textOf(parsedFirst.get("TIT2")), "Halo Drive");
+  assert.equal(textOf(parsedFirst.get("TCON")), "Electronic");
 
   const second = tagMp3(first, { title: "Second Title", artist: "Someone Else" });
   const frames = readFrames(second);
   assert.equal(textOf(frames.get("TIT2")), "Second Title", "the new title replaces the old one");
   assert.equal(frames.has("TALB"), false, "an omitted album is gone");
+  assert.equal(frames.has("TCON"), false, "an omitted genre is gone");
   assert.equal(frames.has("APIC"), false, "an omitted cover is gone");
   assert.equal(frames.has("TRCK"), false);
   assert.equal(Buffer.compare(stripId3v2(second), TONE), 0, "only one tag remains");
@@ -155,13 +173,14 @@ test("writeMp3Tags writes an atomic tagged file music-metadata reads back", asyn
   try {
     const song = join(dir, "song.mp3");
     writeFileSync(song, TONE);
-    await writeMp3Tags(song, { ...TAGS, cover: JPEG });
+    await writeMp3Tags(song, { ...TAGS, genre: "Progressive House", cover: JPEG });
     assert.deepEqual(readdirSync(dir), ["song.mp3"], "no temp file left behind");
 
     const { common, format } = await parseFile(song);
     assert.equal(common.title, "Halo Drive");
     assert.equal(common.artist, "ByTune");
     assert.equal(common.album, "Fixtures");
+    assert.deepEqual(common.genre, ["Progressive House"]);
     assert.deepEqual(common.track, { no: 3, of: 12 });
     assert.equal(common.year, 2024);
     assert.equal(common.picture?.[0]?.format, "image/jpeg");
@@ -173,14 +192,16 @@ test("writeMp3Tags writes an atomic tagged file music-metadata reads back", asyn
     const after = await parseFile(song);
     assert.equal(after.common.title, "Renamed");
     assert.ok(after.common.album == null, "album dropped");
+    assert.ok(after.common.genre == null || after.common.genre.length === 0, "genre dropped");
     assert.ok(after.common.track.no == null, "track number dropped");
     assert.ok(after.common.year == null, "year dropped");
     assert.equal(after.common.picture?.[0]?.format, "image/png");
 
     // parseBuffer reads an in-memory tagged file the same way.
-    const mem = await parseBuffer(tagMp3(TONE, { ...TAGS, cover: JPEG }), { mimeType: "audio/mpeg" });
+    const mem = await parseBuffer(tagMp3(TONE, { ...TAGS, genre: "Trap", cover: JPEG }), { mimeType: "audio/mpeg" });
     assert.equal(mem.common.title, "Halo Drive");
     assert.equal(mem.common.year, 2024);
+    assert.deepEqual(mem.common.genre, ["Trap"]);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
