@@ -31,10 +31,6 @@ function positiveFinite(value: number): boolean {
   return typeof value === "number" && Number.isFinite(value) && value > 0;
 }
 
-function sameEstimate(a: EtaEstimate, b: EtaEstimate): boolean {
-  return a.etaSeconds === b.etaSeconds && a.bytesPerSec === b.bytesPerSec;
-}
-
 /** Pure estimate from real samples. Returns null fields when the numbers are not safe. */
 export function estimateDownloadEta(
   samples: readonly EtaSample[],
@@ -105,9 +101,4 @@ export function formatEta(seconds: number | null | undefined): string | null {
   const hours = Math.floor(totalMinutes / 60);
   const minutes = totalMinutes % 60;
   return `${hours} hr ${minutes} min left`;
-}
-
-/** Compare two estimates for tests and diagnostics. */
-export function sameEtaEstimate(a: EtaEstimate, b: EtaEstimate): boolean {
-  return sameEstimate(a, b);
 }

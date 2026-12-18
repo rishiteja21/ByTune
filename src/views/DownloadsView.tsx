@@ -128,7 +128,7 @@ function DownloadRow({
         <FitText text={shortTitle(item.track.title)} full={item.track.title} className="text-[16px] font-semibold tracking-[-0.2px] text-ink-hi" />
         <FitText text={item.track.artist} className="text-[14px] text-ink-dim mt-0.5" />
       </div>
-      <div className="w-44 shrink-0 text-[13px] tabular-nums">
+      <div className="w-56 shrink-0 text-[13px] tabular-nums whitespace-nowrap">
         <StatusText item={item} />
       </div>
       {/* While a song is on the way, Cancel stays in reach; otherwise the actions show on hover. */}
