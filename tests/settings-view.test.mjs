@@ -126,6 +126,7 @@ test("a fresh install starts with the settings everyone gets", () => {
     reduceAnimation: s.reduceAnimation, reduceBlur: s.reduceDynamicBlur, liquidGlass: s.liquidGlass,
     fullScreenCover: s.fullBleedArtwork, animatedCover: s.animatedCanvas, legacyMesh: s.legacyMeshGradient,
     hideVolumeBar: s.hideVolumeBar, filterNonMusic: s.filterNonMusicAudio,
+    grouping: s.downloadGrouping,
     nameParts: s.downloadNameParts, numberMode: s.playlistNumberMode, numberPattern: s.playlistNumberPattern,
   };
   assert.deepEqual(fresh, {
@@ -138,6 +139,7 @@ test("a fresh install starts with the settings everyone gets", () => {
     reduceAnimation: false, reduceBlur: false, liquidGlass: true,
     fullScreenCover: true, animatedCover: false, legacyMesh: false,
     hideVolumeBar: false, filterNonMusic: true,
+    grouping: "off",
     nameParts: ["artist", "title"], numberMode: "off", numberPattern: "{number} - {artist} - {title}",
   });
 });
@@ -271,6 +273,30 @@ test("Playlist folders is the download switch in Library and turns on from its r
     assert.ok(h.shown(h.row("Playlist folders")), "the settings search finds it");
   } finally {
     useSettings.setState({ downloadPlaylistFolders: false });
+    await h.close();
+  }
+});
+
+test("Group downloads by is a Library choice that changes the grouping setting", async () => {
+  useSettings.setState({ downloadGrouping: "off" });
+  const h = await mount(ACCOUNT, { name: "settings", param: "library" });
+  try {
+    const row = h.row("Group downloads by");
+    assert.ok(row, "the row is in Settings > Library");
+    const group = row.querySelector("[role='radiogroup'][aria-label='Group downloads by']");
+    assert.ok(group, "the grouping choice is in its row");
+    assert.deepEqual(
+      [...group.querySelectorAll("[role='radio']")].map((b) => b.textContent),
+      ["Off", "Artist", "Genre", "Album", "Playlist"]
+    );
+    const artist = [...group.querySelectorAll("[role='radio']")].find((b) => b.textContent === "Artist");
+    await h.press(artist);
+    assert.equal(useSettings.getState().downloadGrouping, "artist");
+    assert.equal(artist.getAttribute("aria-checked"), "true");
+    await h.search("group downloads");
+    assert.ok(h.shown(h.row("Group downloads by")), "the settings search finds it");
+  } finally {
+    useSettings.setState({ downloadGrouping: "off" });
     await h.close();
   }
 });
@@ -511,7 +537,7 @@ const EVERY_SETTING = [
   "Streaming quality", "Volume leveling", "Output device", "Equalizer", "Prevent clipping",
   "Synced lyrics", "Blur unfocused lyrics", "Romanized lyrics", "Lyrics timing",
   "Reduce animation", "Reduce dynamic blur", "Liquid glass", "Full-screen cover art", "Animated cover art", "Legacy mesh gradient", "Hide volume bar",
-  "Local music folders", "Add a folder", "Rescan library", "Filter non-music audio", "Download folder", "Download quality", "Download format", "MP3 bitrate", "Playlist folders", "Download file name", "Playlist track numbers", "Export compatible downloads",
+  "Local music folders", "Add a folder", "Rescan library", "Filter non-music audio", "Download folder", "Download quality", "Download format", "MP3 bitrate", "Playlist folders", "Group downloads by", "Download file name", "Playlist track numbers", "Export compatible downloads",
   "Replay", "Export data", "Import data", "Reset app data", "ByTune website",
 ];
 

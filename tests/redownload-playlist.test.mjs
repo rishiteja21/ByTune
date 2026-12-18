@@ -81,6 +81,7 @@ test("renderer playlist redownload flow: force bypasses done, again queues saved
     exportDownloads: false,
     downloadDir: "C:\\chosen",
     downloadPlaylistFolders: true,
+    downloadGrouping: "genre",
   });
   useLibrary.setState({ downloads: {} });
   useUI.setState({ toasts: [], dialog: null });
@@ -108,16 +109,20 @@ test("renderer playlist redownload flow: force bypasses done, again queues saved
   assert.equal(forced[4], "mp3", "forced redownload uses the current Settings format");
   assert.equal(forced[5], "320", "forced redownload uses the current Settings MP3 quality");
   assert.equal(forced[6], "Road Trip", "playlist folder reaches the main process");
+  assert.equal(forced[7].playlistName, "Road Trip", "playlist name stays on name options");
+  assert.equal(forced[8], "genre", "forced redownload uses the current grouping setting");
   const queuedA = useLibrary.getState().downloads.songA;
+  assert.equal(queuedA.downloadGrouping, "genre");
   assert.equal(queuedA.status, "queued", "the row restarts as queued");
   assert.equal(queuedA.path, "/dl/Artist - Alpha.m4a", "the old file path stays until the new file lands");
   listener({ type: "done", id: a.id, path: "/dl/Road Trip/Artist - Alpha (1).mp3" });
   assert.equal(useLibrary.getState().downloads.songA.status, "done");
 
   // A forced single track with the playlist folder setting off stays flat.
-  useSettings.setState({ downloadPlaylistFolders: false });
+  useSettings.setState({ downloadPlaylistFolders: false, downloadGrouping: "off" });
   await startDownload(a, undefined, { force: true });
   assert.equal(calls.at(-1)[6], undefined, "setting off keeps a forced download flat");
+  assert.equal(calls.at(-1)[8], "off", "grouping off is passed for a forced download");
   listener({ type: "cancelled", id: a.id });
 
   // allTracksDownloaded ignores local songs and needs at least one streamed song.
@@ -145,7 +150,7 @@ test("renderer playlist redownload flow: force bypasses done, again queues saved
   listener({ type: "cancelled", id: b.id });
 
   // Again queues saved and missing songs, skips local songs and busy rows, and forces the saved ones.
-  useSettings.setState({ downloadFormat: "mp3", mp3Quality: "256", downloadPlaylistFolders: true });
+  useSettings.setState({ downloadFormat: "mp3", mp3Quality: "256", downloadPlaylistFolders: true, downloadGrouping: "artist" });
   const c = song("songC", "Gamma");
   const busy = song("songD", "Busy");
   useLibrary.setState({
@@ -168,6 +173,7 @@ test("renderer playlist redownload flow: force bypasses done, again queues saved
     assert.equal(call[4], "mp3", "redownload uses the current Settings format");
     assert.equal(call[5], "256", "redownload uses the current Settings MP3 quality");
     assert.equal(call[6], "Road Trip", "playlist folder is passed on redownload");
+    assert.equal(call[8], "artist", "current grouping is passed on redownload");
   }
   assert.match(toastText(), /Redownloading 3 songs/);
   assert.equal(useLibrary.getState().downloads.songA.status, "queued", "saved rows restart as queued");
