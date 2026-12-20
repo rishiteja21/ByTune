@@ -183,25 +183,25 @@ NCS screenshots (`docs/screenshots/playlist-folders-fixes/ncs/`):
   <tbody>
     <tr>
       <td align="center" valign="top" width="33%">
-        <img src="screenshots/playlist-folders-fixes/ncs/ncs-settings-custom-download-folder.png" alt="NCS settings with custom Download folder and export copy on" width="320"><br>
+        <picture><img src="screenshots/playlist-folders-fixes/ncs/ncs-settings-custom-download-folder.png" alt="NCS settings with custom Download folder and export copy on" width="320"></picture><br>
         <sub>NCS Settings: custom Download folder, Playlist folders on and Export compatible downloads on with its Music/ByTune badge</sub>
       </td>
       <td align="center" valign="top" width="33%">
-        <img src="screenshots/playlist-folders-fixes/ncs/ncs-chosen-folder-files.png" alt="NCS files in the chosen custom Download folder" width="320"><br>
+        <picture><img src="screenshots/playlist-folders-fixes/ncs/ncs-chosen-folder-files.png" alt="NCS files in the chosen custom Download folder" width="320"></picture><br>
         <sub>Xfe: /tmp/bytune-ncs-downloads/Custom/NCS Mix with the four NCS MP3 files</sub>
       </td>
       <td align="center" valign="top" width="33%">
-        <img src="screenshots/playlist-folders-fixes/ncs/ncs-music-export-copy.png" alt="NCS export copies inside Music/ByTune" width="320"><br>
+        <picture><img src="screenshots/playlist-folders-fixes/ncs/ncs-music-export-copy.png" alt="NCS export copies inside Music/ByTune" width="320"></picture><br>
         <sub>Xfe: /tmp/bytune-ncs-home/Music/ByTune/NCS Mix with the four export copies</sub>
       </td>
     </tr>
     <tr>
       <td align="center" valign="top" width="33%">
-        <img src="screenshots/playlist-folders-fixes/ncs/ncs-downloads-view.png" alt="NCS downloads view with Clear all button" width="320"><br>
+        <picture><img src="screenshots/playlist-folders-fixes/ncs/ncs-downloads-view.png" alt="NCS downloads view with Clear all button" width="320"></picture><br>
         <sub>Downloads view with the four saved NCS tracks and the labelled Clear all button</sub>
       </td>
       <td align="center" valign="top" width="33%">
-        <img src="screenshots/playlist-folders-fixes/ncs/ncs-playlist-redownload-menu.png" alt="Redownload in the NCS Mix playlist menu" width="320"><br>
+        <picture><img src="screenshots/playlist-folders-fixes/ncs/ncs-playlist-redownload-menu.png" alt="Redownload in the NCS Mix playlist menu" width="320"></picture><br>
         <sub>NCS Mix playlist More options menu showing Redownload when all four tracks are saved</sub>
       </td>
     </tr>
@@ -244,29 +244,29 @@ Evidence screenshots (`docs/screenshots/playlist-folders-fixes/problems/`):
   <tbody>
     <tr>
       <td align="center" valign="top" width="33%">
-        <img src="screenshots/playlist-folders-fixes/problems/old-settings-custom-folder.png" alt="Old build settings showing custom Download folder and export copy on" width="320"><br>
+        <picture><img src="screenshots/playlist-folders-fixes/problems/old-settings-custom-folder.png" alt="Old build settings showing custom Download folder and export copy on" width="320"></picture><br>
         <sub>Old build 6a2a818 Settings &gt; Library &gt; Downloads with the chosen custom folder and Export compatible downloads on</sub>
       </td>
       <td align="center" valign="top" width="33%">
-        <img src="screenshots/playlist-folders-fixes/problems/wrong-folder-before-fix.png" alt="Old build files in the wrong Music/ByTune folder" width="320"><br>
+        <picture><img src="screenshots/playlist-folders-fixes/problems/wrong-folder-before-fix.png" alt="Old build files in the wrong Music/ByTune folder" width="320"></picture><br>
         <sub>Xfe: /tmp/bytune-old-home/Music/ByTune/Road Trip Mix with the four files saved by the old build</sub>
       </td>
       <td align="center" valign="top" width="33%">
-        <img src="screenshots/playlist-folders-fixes/problems/custom-folder-empty-before-fix.png" alt="Old build chosen custom folder empty" width="320"><br>
+        <picture><img src="screenshots/playlist-folders-fixes/problems/custom-folder-empty-before-fix.png" alt="Old build chosen custom folder empty" width="320"></picture><br>
         <sub>Xfe: /tmp/bytune-old-downloads/Custom empty after the old build finished</sub>
       </td>
     </tr>
     <tr>
       <td align="center" valign="top" width="33%">
-        <img src="screenshots/playlist-folders-fixes/problems/phase7-timing-flake.png" alt="Real xterm showing the timing flake" width="320"><br>
+        <picture><img src="screenshots/playlist-folders-fixes/problems/phase7-timing-flake.png" alt="Real xterm showing the timing flake" width="320"></picture><br>
         <sub>Real xterm: phase7 test loop showing the same assertion failure as the first full npm test run</sub>
       </td>
       <td align="center" valign="top" width="33%">
-        <img src="screenshots/playlist-folders-fixes/problems/actions-failed-runs.png" alt="Failed Linux and macOS Actions runs" width="320"><br>
+        <picture><img src="screenshots/playlist-folders-fixes/problems/actions-failed-runs.png" alt="Failed Linux and macOS Actions runs" width="320"></picture><br>
         <sub>Chrome: public GitHub Actions list with the failed Linux and macOS runs for commit 6a2a818 on the old tag</sub>
       </td>
       <td align="center" valign="top" width="33%">
-        <img src="screenshots/playlist-folders-fixes/problems/actions-linux-failed-run.png" alt="Failed Build Linux packages run detail" width="320"><br>
+        <picture><img src="screenshots/playlist-folders-fixes/problems/actions-linux-failed-run.png" alt="Failed Build Linux packages run detail" width="320"></picture><br>
         <sub>Chrome: Build Linux packages run 50056160271, Failure, 54s, failed build job and exit code 1 annotation</sub>
       </td>
     </tr>

@@ -357,53 +357,53 @@ Verified in the real app:
   <tbody>
     <tr>
       <td align="center" valign="top" width="33%">
-        <img src="screenshots/download-naming-eta/01-settings-library-default.png" alt="Settings > Library default state" width="320"><br>
+        <picture><img src="screenshots/download-naming-eta/01-settings-library-default.png" alt="Settings > Library default state" width="320"></picture><br>
         <sub>Settings &gt; Library default state</sub>
       </td>
       <td align="center" valign="top" width="33%">
-        <img src="screenshots/download-naming-eta/02-settings-number-at-start.png" alt="Start selected, numbered preview" width="320"><br>
+        <picture><img src="screenshots/download-naming-eta/02-settings-number-at-start.png" alt="Start selected, numbered preview" width="320"></picture><br>
         <sub>Start selected, numbered preview</sub>
       </td>
       <td align="center" valign="top" width="33%">
-        <img src="screenshots/download-naming-eta/03-downloads-active-eta.png" alt="Downloads view with real ETA text and queued rows" width="320"><br>
+        <picture><img src="screenshots/download-naming-eta/03-downloads-active-eta.png" alt="Downloads view with real ETA text and queued rows" width="320"></picture><br>
         <sub>Downloads view with real ETA text and queued rows</sub>
       </td>
     </tr>
     <tr>
       <td align="center" valign="top" width="33%">
-        <img src="screenshots/download-naming-eta/04-downloads-finished-start.png" alt="Four NCS rows saved with Start numbers" width="320"><br>
+        <picture><img src="screenshots/download-naming-eta/04-downloads-finished-start.png" alt="Four NCS rows saved with Start numbers" width="320"></picture><br>
         <sub>Four NCS rows saved with Start numbers</sub>
       </td>
       <td align="center" valign="top" width="33%">
-        <img src="screenshots/download-naming-eta/05-folder-files-start.png" alt="Real file list with sizes and SHA-256" width="320"><br>
+        <picture><img src="screenshots/download-naming-eta/05-folder-files-start.png" alt="Real file list with sizes and SHA-256" width="320"></picture><br>
         <sub>Real file list with sizes and SHA-256</sub>
       </td>
       <td align="center" valign="top" width="33%">
-        <img src="screenshots/download-naming-eta/06-folder-files-collision.png" alt="Old files plus (1) copies" width="320"><br>
+        <picture><img src="screenshots/download-naming-eta/06-folder-files-collision.png" alt="Old files plus (1) copies" width="320"></picture><br>
         <sub>Old files plus (1) copies</sub>
       </td>
     </tr>
     <tr>
       <td align="center" valign="top" width="33%">
-        <img src="screenshots/download-naming-eta/07-settings-title-first-genre-end.png" alt="Title first, Genre on, End selected, preview" width="320"><br>
+        <picture><img src="screenshots/download-naming-eta/07-settings-title-first-genre-end.png" alt="Title first, Genre on, End selected, preview" width="320"></picture><br>
         <sub>Title first, Genre on, End selected, preview</sub>
       </td>
       <td align="center" valign="top" width="33%">
-        <img src="screenshots/download-naming-eta/08-folder-files-title-first-end.png" alt="Title-first files with end numbers" width="320"><br>
+        <picture><img src="screenshots/download-naming-eta/08-folder-files-title-first-end.png" alt="Title-first files with end numbers" width="320"></picture><br>
         <sub>Title-first files with end numbers</sub>
       </td>
       <td align="center" valign="top" width="33%">
-        <img src="screenshots/download-naming-eta/09-settings-custom-pattern.png" alt="Custom pattern input and preview" width="320"><br>
+        <picture><img src="screenshots/download-naming-eta/09-settings-custom-pattern.png" alt="Custom pattern input and preview" width="320"></picture><br>
         <sub>Custom pattern input and preview</sub>
       </td>
     </tr>
     <tr>
       <td align="center" valign="top" width="33%">
-        <img src="screenshots/download-naming-eta/10-downloads-finished.png" alt="Saved Downloads view after restart" width="320"><br>
+        <picture><img src="screenshots/download-naming-eta/10-downloads-finished.png" alt="Saved Downloads view after restart" width="320"></picture><br>
         <sub>Saved Downloads view after restart</sub>
       </td>
       <td align="center" valign="top" width="33%">
-        <img src="screenshots/download-naming-eta/11-folder-files-custom-pattern.png" alt="Custom pattern files and hashes" width="320"><br>
+        <picture><img src="screenshots/download-naming-eta/11-folder-files-custom-pattern.png" alt="Custom pattern files and hashes" width="320"></picture><br>
         <sub>Custom pattern files and hashes</sub>
       </td>
     </tr>

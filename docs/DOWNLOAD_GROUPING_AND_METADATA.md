@@ -161,29 +161,29 @@ Real 1600 x 1000 PNG screenshots from the built app and the desktop terminal are
   <tbody>
     <tr>
       <td align="center" valign="top" width="33%">
-        <img src="screenshots/download-grouping/01-settings-group-artist.png" alt="Settings > Library with Group downloads by set to Artist" width="320"><br>
+        <picture><img src="screenshots/download-grouping/01-settings-group-artist.png" alt="Settings > Library with Group downloads by set to Artist" width="320"></picture><br>
         <sub>Settings &gt; Library with Group downloads by set to Artist</sub>
       </td>
       <td align="center" valign="top" width="33%">
-        <img src="screenshots/download-grouping/02-downloads-finished-artist.png" alt="Downloads view after the artist-grouped run" width="320"><br>
+        <picture><img src="screenshots/download-grouping/02-downloads-finished-artist.png" alt="Downloads view after the artist-grouped run" width="320"></picture><br>
         <sub>Downloads view after the artist-grouped run</sub>
       </td>
       <td align="center" valign="top" width="33%">
-        <img src="screenshots/download-grouping/03-folder-metadata-artist.png" alt="Artist folders and tag report" width="320"><br>
+        <picture><img src="screenshots/download-grouping/03-folder-metadata-artist.png" alt="Artist folders and tag report" width="320"></picture><br>
         <sub>Artist folders and tag report</sub>
       </td>
     </tr>
     <tr>
       <td align="center" valign="top" width="33%">
-        <img src="screenshots/download-grouping/04-settings-group-genre.png" alt="Settings > Library with Group downloads by set to Genre" width="320"><br>
+        <picture><img src="screenshots/download-grouping/04-settings-group-genre.png" alt="Settings > Library with Group downloads by set to Genre" width="320"></picture><br>
         <sub>Settings &gt; Library with Group downloads by set to Genre</sub>
       </td>
       <td align="center" valign="top" width="33%">
-        <img src="screenshots/download-grouping/05-downloads-finished-genre.png" alt="Downloads view after the genre-grouped run" width="320"><br>
+        <picture><img src="screenshots/download-grouping/05-downloads-finished-genre.png" alt="Downloads view after the genre-grouped run" width="320"></picture><br>
         <sub>Downloads view after the genre-grouped run</sub>
       </td>
       <td align="center" valign="top" width="33%">
-        <img src="screenshots/download-grouping/06-folder-metadata-genre.png" alt="Genre folders and tag report" width="320"><br>
+        <picture><img src="screenshots/download-grouping/06-folder-metadata-genre.png" alt="Genre folders and tag report" width="320"></picture><br>
         <sub>Genre folders and tag report</sub>
       </td>
     </tr>
