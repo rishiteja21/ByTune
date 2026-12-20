@@ -350,33 +350,65 @@ Verified in the real app:
   `03. Heroes Tonight (feat. Johnning) - Janji [NCS Mix].mp3` and
   `04. Mortals (ft. Laura Brehm) - Warriyo [NCS Mix].mp3`.
 
-Full-resolution 1600 x 1000 PNG screenshots captured from the real app during this run are
-committed in `docs/screenshots/download-naming-eta/`:
+1600 x 1000 PNG screenshots captured from the real app during this run are in
+`docs/screenshots/download-naming-eta/`:
 
-- [01-settings-library-default.png](screenshots/download-naming-eta/01-settings-library-default.png):
-  Settings > Library default state.
-- [02-settings-number-at-start.png](screenshots/download-naming-eta/02-settings-number-at-start.png):
-  Start selected, numbered preview.
-- [03-downloads-active-eta.png](screenshots/download-naming-eta/03-downloads-active-eta.png):
-  Downloads view with real ETA text and queued rows.
-- [04-downloads-finished-start.png](screenshots/download-naming-eta/04-downloads-finished-start.png):
-  four NCS rows saved.
-- [05-folder-files-start.png](screenshots/download-naming-eta/05-folder-files-start.png):
-  real file list with sizes and SHA-256.
-- [06-folder-files-collision.png](screenshots/download-naming-eta/06-folder-files-collision.png):
-  old files plus `(1)` copies.
-- [07-settings-title-first-genre-end.png](screenshots/download-naming-eta/07-settings-title-first-genre-end.png):
-  title first, Genre on, End selected, preview.
-- [08-folder-files-title-first-end.png](screenshots/download-naming-eta/08-folder-files-title-first-end.png):
-  title first files with end numbers.
-- [09-settings-custom-pattern.png](screenshots/download-naming-eta/09-settings-custom-pattern.png):
-  custom pattern input and preview.
-- [10-downloads-finished.png](screenshots/download-naming-eta/10-downloads-finished.png):
-  saved Downloads view after restart.
-- [11-folder-files-custom-pattern.png](screenshots/download-naming-eta/11-folder-files-custom-pattern.png):
-  custom pattern files and hashes.
-
-Each link opens the full-size 1600 x 1000 PNG on GitHub.
+<table>
+  <tbody>
+    <tr>
+      <td align="center" valign="top" width="33%">
+        <img src="screenshots/download-naming-eta/01-settings-library-default.png" alt="Settings > Library default state" width="320"><br>
+        <sub>Settings &gt; Library default state</sub>
+      </td>
+      <td align="center" valign="top" width="33%">
+        <img src="screenshots/download-naming-eta/02-settings-number-at-start.png" alt="Start selected, numbered preview" width="320"><br>
+        <sub>Start selected, numbered preview</sub>
+      </td>
+      <td align="center" valign="top" width="33%">
+        <img src="screenshots/download-naming-eta/03-downloads-active-eta.png" alt="Downloads view with real ETA text and queued rows" width="320"><br>
+        <sub>Downloads view with real ETA text and queued rows</sub>
+      </td>
+    </tr>
+    <tr>
+      <td align="center" valign="top" width="33%">
+        <img src="screenshots/download-naming-eta/04-downloads-finished-start.png" alt="Four NCS rows saved with Start numbers" width="320"><br>
+        <sub>Four NCS rows saved with Start numbers</sub>
+      </td>
+      <td align="center" valign="top" width="33%">
+        <img src="screenshots/download-naming-eta/05-folder-files-start.png" alt="Real file list with sizes and SHA-256" width="320"><br>
+        <sub>Real file list with sizes and SHA-256</sub>
+      </td>
+      <td align="center" valign="top" width="33%">
+        <img src="screenshots/download-naming-eta/06-folder-files-collision.png" alt="Old files plus (1) copies" width="320"><br>
+        <sub>Old files plus (1) copies</sub>
+      </td>
+    </tr>
+    <tr>
+      <td align="center" valign="top" width="33%">
+        <img src="screenshots/download-naming-eta/07-settings-title-first-genre-end.png" alt="Title first, Genre on, End selected, preview" width="320"><br>
+        <sub>Title first, Genre on, End selected, preview</sub>
+      </td>
+      <td align="center" valign="top" width="33%">
+        <img src="screenshots/download-naming-eta/08-folder-files-title-first-end.png" alt="Title-first files with end numbers" width="320"><br>
+        <sub>Title-first files with end numbers</sub>
+      </td>
+      <td align="center" valign="top" width="33%">
+        <img src="screenshots/download-naming-eta/09-settings-custom-pattern.png" alt="Custom pattern input and preview" width="320"><br>
+        <sub>Custom pattern input and preview</sub>
+      </td>
+    </tr>
+    <tr>
+      <td align="center" valign="top" width="33%">
+        <img src="screenshots/download-naming-eta/10-downloads-finished.png" alt="Saved Downloads view after restart" width="320"><br>
+        <sub>Saved Downloads view after restart</sub>
+      </td>
+      <td align="center" valign="top" width="33%">
+        <img src="screenshots/download-naming-eta/11-folder-files-custom-pattern.png" alt="Custom pattern files and hashes" width="320"><br>
+        <sub>Custom pattern files and hashes</sub>
+      </td>
+    </tr>
+  </tbody>
+</table>
 
 Setbacks:
 

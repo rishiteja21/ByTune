@@ -179,33 +179,42 @@ to the real NCS artwork. Folder, path and hash checks also passed independently.
 
 NCS screenshots (`docs/screenshots/playlist-folders-fixes/ncs/`):
 
-![NCS settings with custom Download folder and export copy on](screenshots/playlist-folders-fixes/ncs/ncs-settings-custom-download-folder.png)
+<table>
+  <tbody>
+    <tr>
+      <td align="center" valign="top" width="33%">
+        <img src="screenshots/playlist-folders-fixes/ncs/ncs-settings-custom-download-folder.png" alt="NCS settings with custom Download folder and export copy on" width="320"><br>
+        <sub>NCS Settings: custom Download folder, Playlist folders on and Export compatible downloads on with its Music/ByTune badge</sub>
+      </td>
+      <td align="center" valign="top" width="33%">
+        <img src="screenshots/playlist-folders-fixes/ncs/ncs-chosen-folder-files.png" alt="NCS files in the chosen custom Download folder" width="320"><br>
+        <sub>Xfe: /tmp/bytune-ncs-downloads/Custom/NCS Mix with the four NCS MP3 files</sub>
+      </td>
+      <td align="center" valign="top" width="33%">
+        <img src="screenshots/playlist-folders-fixes/ncs/ncs-music-export-copy.png" alt="NCS export copies inside Music/ByTune" width="320"><br>
+        <sub>Xfe: /tmp/bytune-ncs-home/Music/ByTune/NCS Mix with the four export copies</sub>
+      </td>
+    </tr>
+    <tr>
+      <td align="center" valign="top" width="33%">
+        <img src="screenshots/playlist-folders-fixes/ncs/ncs-downloads-view.png" alt="NCS downloads view with Clear all button" width="320"><br>
+        <sub>Downloads view with the four saved NCS tracks and the labelled Clear all button</sub>
+      </td>
+      <td align="center" valign="top" width="33%">
+        <img src="screenshots/playlist-folders-fixes/ncs/ncs-playlist-redownload-menu.png" alt="Redownload in the NCS Mix playlist menu" width="320"><br>
+        <sub>NCS Mix playlist More options menu showing Redownload when all four tracks are saved</sub>
+      </td>
+    </tr>
+  </tbody>
+</table>
 
-Settings > Library > Downloads in the real ByTune Electron window on the Linux x64 desktop
-during the NCS run, with the custom Download folder, Playlist folders on and Export compatible
-downloads on with its Music/ByTune badge.
+Notes from the capture:
 
-![NCS files in the chosen custom Download folder](screenshots/playlist-folders-fixes/ncs/ncs-chosen-folder-files.png)
-
-Real Xfe file manager window on the Linux x64 desktop showing
-`/tmp/bytune-ncs-downloads/Custom/NCS Mix` in the location bar with the four NCS MP3 files.
-Tags and embedded covers were read back with music-metadata; Xfe properties shows file name,
-size, location and timestamps, not tags or cover art.
-
-![NCS export copies inside Music/ByTune](screenshots/playlist-folders-fixes/ncs/ncs-music-export-copy.png)
-
-Real Xfe file manager window showing `/tmp/bytune-ncs-home/Music/ByTune/NCS Mix` with the four
-export copies of the same NCS files.
-
-![NCS downloads view with Clear all button](screenshots/playlist-folders-fixes/ncs/ncs-downloads-view.png)
-
-The Downloads view in the real ByTune Electron window after the NCS run, showing the four saved
-NCS tracks and the labelled Clear all button.
-
-![Redownload in the NCS Mix playlist menu](screenshots/playlist-folders-fixes/ncs/ncs-playlist-redownload-menu.png)
-
-The NCS Mix playlist More options menu in the real ByTune Electron window showing Redownload
-when all four tracks are saved.
+- Settings: Settings > Library > Downloads in the real ByTune Electron window on the Linux x64 desktop during the NCS run.
+- Chosen folder: real Xfe file manager window with `/tmp/bytune-ncs-downloads/Custom/NCS Mix` in the location bar. Xfe properties shows file name, size, location and timestamps, not tags or cover art. Tags and embedded covers were read back with music-metadata.
+- Export copies: real Xfe window showing `/tmp/bytune-ncs-home/Music/ByTune/NCS Mix` with the four export copies of the same NCS files.
+- Downloads view: real ByTune Electron window after the NCS run, showing the four saved NCS tracks and the labelled Clear all button.
+- Playlist menu: NCS Mix playlist More options menu in the real ByTune Electron window showing Redownload when all four tracks are saved.
 
 All screenshots are real desktop captures from the Linux x64 X display. No HTML stand-in was
 used.
@@ -215,51 +224,54 @@ used.
 - Wrong folder before the fix: the old commit `6a2a818` reproduced the issue #50 bug with the
   existing CC test tracks, which is track source independent. With a custom Download folder
   and Export compatible downloads on, all four files landed in `Music/ByTune/Road Trip Mix`
-  and the chosen custom folder stayed empty.
-
-![Old build settings showing custom Download folder and export copy on](screenshots/playlist-folders-fixes/problems/old-settings-custom-folder.png)
-
-Old build `6a2a818` Settings > Library > Downloads in the real ByTune Electron window on the
-Linux x64 desktop, with the chosen custom folder and Export compatible downloads on.
-
-![Old build files in the wrong Music/ByTune folder](screenshots/playlist-folders-fixes/problems/wrong-folder-before-fix.png)
-
-Real Xfe file manager window showing `/tmp/bytune-old-home/Music/ByTune/Road Trip Mix` with the
-four files the old build saved there instead of the chosen folder.
-
-![Old build chosen custom folder empty](screenshots/playlist-folders-fixes/problems/custom-folder-empty-before-fix.png)
-
-Real Xfe file manager window showing the chosen custom Download folder
-`/tmp/bytune-old-downloads/Custom` empty after the old build finished.
-
+  and the chosen custom folder stayed empty. The three evidence captures show the old build
+  settings, the files in `/tmp/bytune-old-home/Music/ByTune/Road Trip Mix`, and the empty
+  `/tmp/bytune-old-downloads/Custom` folder.
 - Timing flake: the first full `npm test` run had 1069 pass and 1 fail in
   `tests/phase7-backend.test.mjs:606` (`Replay keeps uploading as listening accumulates, not
   just once`, assertion `1 !== 2`). Rerunning that file passed 36/36. A real xterm loop running
   `node scripts/with-test-temp.mjs node --test tests/phase7-backend.test.mjs` reproduced the
   same failure at `tests/phase7-backend.test.mjs:606` with `1 !== 2` (pass 35, fail 1).
-
-![Real xterm showing the timing flake](screenshots/playlist-folders-fixes/problems/phase7-timing-flake.png)
-
-Real xterm window on the Linux x64 desktop running the phase7 test file in a loop; one run
-failed with the same assertion as the first full `npm test` run. The screenshot shows the real
-terminal output from xterm.
-
 - Failed Actions runs: the earlier accidental tag push `v1.3.1-playlist-folders` triggered
   `Build macOS installers` and `Build Linux packages`, and both failed. No tag was pushed and
   no GitHub Actions were run for issue #50 or this follow-up. GitHub gates the raw step logs
-  behind sign in on the public page, so these screenshots show the public failure status,
-  failed job and annotation.
+  behind sign in on the public page, so the two Actions captures show the public failure
+  status, failed job and annotation.
 
-![Failed Linux and macOS Actions runs](screenshots/playlist-folders-fixes/problems/actions-failed-runs.png)
+Evidence screenshots (`docs/screenshots/playlist-folders-fixes/problems/`):
 
-Real Google Chrome window on the Linux x64 desktop showing the public GitHub Actions list with
-the failed Linux and macOS runs for commit `6a2a818` on the old tag.
-
-![Failed Build Linux packages run detail](screenshots/playlist-folders-fixes/problems/actions-linux-failed-run.png)
-
-Real Google Chrome window showing the public `Build Linux packages` run summary for run
-50056160271 with status Failure, 54s duration, the failed build job and the exit code 1
-annotation. GitHub gates raw logs behind `Sign in to view logs`.
+<table>
+  <tbody>
+    <tr>
+      <td align="center" valign="top" width="33%">
+        <img src="screenshots/playlist-folders-fixes/problems/old-settings-custom-folder.png" alt="Old build settings showing custom Download folder and export copy on" width="320"><br>
+        <sub>Old build 6a2a818 Settings &gt; Library &gt; Downloads with the chosen custom folder and Export compatible downloads on</sub>
+      </td>
+      <td align="center" valign="top" width="33%">
+        <img src="screenshots/playlist-folders-fixes/problems/wrong-folder-before-fix.png" alt="Old build files in the wrong Music/ByTune folder" width="320"><br>
+        <sub>Xfe: /tmp/bytune-old-home/Music/ByTune/Road Trip Mix with the four files saved by the old build</sub>
+      </td>
+      <td align="center" valign="top" width="33%">
+        <img src="screenshots/playlist-folders-fixes/problems/custom-folder-empty-before-fix.png" alt="Old build chosen custom folder empty" width="320"><br>
+        <sub>Xfe: /tmp/bytune-old-downloads/Custom empty after the old build finished</sub>
+      </td>
+    </tr>
+    <tr>
+      <td align="center" valign="top" width="33%">
+        <img src="screenshots/playlist-folders-fixes/problems/phase7-timing-flake.png" alt="Real xterm showing the timing flake" width="320"><br>
+        <sub>Real xterm: phase7 test loop showing the same assertion failure as the first full npm test run</sub>
+      </td>
+      <td align="center" valign="top" width="33%">
+        <img src="screenshots/playlist-folders-fixes/problems/actions-failed-runs.png" alt="Failed Linux and macOS Actions runs" width="320"><br>
+        <sub>Chrome: public GitHub Actions list with the failed Linux and macOS runs for commit 6a2a818 on the old tag</sub>
+      </td>
+      <td align="center" valign="top" width="33%">
+        <img src="screenshots/playlist-folders-fixes/problems/actions-linux-failed-run.png" alt="Failed Build Linux packages run detail" width="320"><br>
+        <sub>Chrome: Build Linux packages run 50056160271, Failure, 54s, failed build job and exit code 1 annotation</sub>
+      </td>
+    </tr>
+  </tbody>
+</table>
 
 - Release upload stayed blocked: there is no GitHub token or `gh` CLI here, and the connector
   release upload needs an S3 file key or returned Apollo 403. The Windows installer was not

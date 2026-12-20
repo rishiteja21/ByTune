@@ -154,23 +154,41 @@ folders with 4 files, all required tags present and no unexpected files.
 
 ### Screenshots
 
-Real full-resolution 1600 x 1000 PNG screenshots from the built app and the desktop terminal
-are in `docs/screenshots/download-grouping/`:
+Real 1600 x 1000 PNG screenshots from the built app and the desktop terminal are in
+`docs/screenshots/download-grouping/`:
 
-- [01-settings-group-artist.png](screenshots/download-grouping/01-settings-group-artist.png):
-  Settings > Library with `Group downloads by` set to `Artist`.
-- [02-downloads-finished-artist.png](screenshots/download-grouping/02-downloads-finished-artist.png):
-  Downloads view after the artist-grouped run.
-- [03-folder-metadata-artist.png](screenshots/download-grouping/03-folder-metadata-artist.png):
-  real folder listing and tag report for the artist folders.
-- [04-settings-group-genre.png](screenshots/download-grouping/04-settings-group-genre.png):
-  Settings > Library with `Group downloads by` set to `Genre`.
-- [05-downloads-finished-genre.png](screenshots/download-grouping/05-downloads-finished-genre.png):
-  Downloads view after the genre-grouped run.
-- [06-folder-metadata-genre.png](screenshots/download-grouping/06-folder-metadata-genre.png):
-  real folder listing and tag report for the genre folders.
-
-Each link opens the full-size 1600 x 1000 PNG on GitHub.
+<table>
+  <tbody>
+    <tr>
+      <td align="center" valign="top" width="33%">
+        <img src="screenshots/download-grouping/01-settings-group-artist.png" alt="Settings > Library with Group downloads by set to Artist" width="320"><br>
+        <sub>Settings &gt; Library with Group downloads by set to Artist</sub>
+      </td>
+      <td align="center" valign="top" width="33%">
+        <img src="screenshots/download-grouping/02-downloads-finished-artist.png" alt="Downloads view after the artist-grouped run" width="320"><br>
+        <sub>Downloads view after the artist-grouped run</sub>
+      </td>
+      <td align="center" valign="top" width="33%">
+        <img src="screenshots/download-grouping/03-folder-metadata-artist.png" alt="Artist folders and tag report" width="320"><br>
+        <sub>Artist folders and tag report</sub>
+      </td>
+    </tr>
+    <tr>
+      <td align="center" valign="top" width="33%">
+        <img src="screenshots/download-grouping/04-settings-group-genre.png" alt="Settings > Library with Group downloads by set to Genre" width="320"><br>
+        <sub>Settings &gt; Library with Group downloads by set to Genre</sub>
+      </td>
+      <td align="center" valign="top" width="33%">
+        <img src="screenshots/download-grouping/05-downloads-finished-genre.png" alt="Downloads view after the genre-grouped run" width="320"><br>
+        <sub>Downloads view after the genre-grouped run</sub>
+      </td>
+      <td align="center" valign="top" width="33%">
+        <img src="screenshots/download-grouping/06-folder-metadata-genre.png" alt="Genre folders and tag report" width="320"><br>
+        <sub>Genre folders and tag report</sub>
+      </td>
+    </tr>
+  </tbody>
+</table>
 
 The Windows runtime was not run on this Linux VM.
 
