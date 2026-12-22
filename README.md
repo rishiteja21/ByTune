@@ -16,17 +16,17 @@
 
 ## What is different in this fork
 
-This is the [sarang-cmd/ByTune](https://github.com/sarang-cmd/ByTune) fork of [rishiteja21/ByTune](https://github.com/rishiteja21/ByTune). On top of upstream `main`, it adds:
+This is the [sarang-cmd/ByTune](https://github.com/sarang-cmd/ByTune) fork of [rishiteja21/ByTune](https://github.com/rishiteja21/ByTune). On top of upstream `main`, the `feature/playlist-downloads-mega` branch (PR #52) adds:
 
-- **Native MP3 downloads.** Save M4A (default) or MP3 with a bundled FFmpeg encoder. Pick CBR 128, 192, 256 or 320 kbps or VBR V0 or V2 in Settings or from a track's Download as menu. ByTune writes ID3 tags and cover art, shows Downloading and Converting stages, and keeps the original M4A if conversion fails. The encoder is fetched at build time and bundled in release builds. See [docs/MP3_DOWNLOADS.md](docs/MP3_DOWNLOADS.md).
+- **Native MP3 downloads.** Save M4A (default) or MP3 (CBR 128, 192, 256 or 320 kbps, or VBR V0 or V2) with a bundled FFmpeg encoder, from Settings or a track's Download as menu. ByTune writes ID3 tags and cover art, shows Downloading and Converting stages, and keeps the original download if conversion fails. See [docs/MP3_DOWNLOADS.md](docs/MP3_DOWNLOADS.md).
 - **Playlist folders.** An optional setting saves each playlist's Download all in its own folder named after the playlist. See [docs/PLAYLIST_FOLDERS.md](docs/PLAYLIST_FOLDERS.md).
-- **Playlist download fixes.** Playlist folders use the chosen Download folder. Clear all empties the download list after a confirmation and keeps saved files on disk. Redownload saves a playlist again without replacing existing files. See [docs/PLAYLIST_FIXES.md](docs/PLAYLIST_FIXES.md).
-- **File names and ETA.** Pick the parts and order of saved file names with a live preview, add playlist track numbers (start, middle, end or a custom pattern), and see a real time remaining estimate in the Downloads view. See [docs/DOWNLOAD_NAMING_AND_ETA.md](docs/DOWNLOAD_NAMING_AND_ETA.md).
+- **Playlist download fixes.** Playlist folders use the chosen Download folder. Clear all empties the download list and keeps saved files on disk. Redownload saves a playlist again without replacing existing files. See [docs/PLAYLIST_FIXES.md](docs/PLAYLIST_FIXES.md).
+- **File names and ETA.** Pick the parts and order of saved file names with a live preview, add playlist track numbers, and see a real time remaining estimate in the Downloads view. See [docs/DOWNLOAD_NAMING_AND_ETA.md](docs/DOWNLOAD_NAMING_AND_ETA.md).
 - **Download grouping and tags.** Group downloads by artist, genre, album or playlist, with Unknown buckets for missing values and correct artist, album and genre tags in M4A and MP3 files. See [docs/DOWNLOAD_GROUPING_AND_METADATA.md](docs/DOWNLOAD_GROUPING_AND_METADATA.md).
 - **Docs, screenshots and tests.** Five new feature docs, real-app screenshots in compact grids, and new tests for downloads, file names, ETA, grouping, tags and playlist folders.
 - **Cleanup.** Removed 16 stale or duplicate screenshots and the old `README_REDESIGN_REPORT.md`.
 
-The fork also keeps the postponed Auto DJ work from PR #46 (closed, not merged) on the separate `feature/mp3-downloads-and-autodj` branch. That branch adds a transition visualizer in the player bar and Now Playing with live volume curves, a playhead, overlap markers and editable handles, plus rule-based transition planning with tempo and key matching, fade, cut and echo out. It is not part of PR #52, and the AI DJ part is not built. See [docs/TRANSITIONS.md](https://github.com/sarang-cmd/ByTune/blob/feature/mp3-downloads-and-autodj/docs/TRANSITIONS.md).
+A separate branch, `feature/mp3-downloads-and-autodj`, keeps the postponed Auto DJ work from PR #46 (closed, not merged). It adds a transition visualizer in the player bar and Now Playing with live volume curves, a playhead, overlap markers and editable handles, plus rule-based transition planning with tempo and key matching, fade, cut and echo out. It is not part of PR #52, and the AI DJ part is not built. See [docs/TRANSITIONS.md](https://github.com/sarang-cmd/ByTune/blob/feature/mp3-downloads-and-autodj/docs/TRANSITIONS.md).
 
 ## What's new in v1.3.1
 
