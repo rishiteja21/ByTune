@@ -1,19 +1,5 @@
 # ByTune: free, open-source Spotify alternative for Windows, macOS & Linux
 
-![ByTune YouTube Music desktop app for Windows, macOS and Linux — home feed with Jump back in, library sidebar, now-playing panel and player bar](docs/screenshots/home.jpg)
-
-**ByTune is a free, open-source music player for Windows, macOS and Linux: the YouTube Music catalog and your own files in one app, with no ads, no subscription and word-synced lyrics.** Bring your Spotify playlists over, listen together with friends in Rooms, and get a real desktop player: a mini player, a fullscreen view, media keys and Replay listening stats.
-
-**[Download](#installation)** · **[Website](https://bytune.space/)** · **[Changelog](https://bytune.space/changelog)** · **[Releases](https://github.com/rishiteja21/ByTune/releases)** · **[Contributing](CONTRIBUTING.md)** · **[License](#license)**
-
-[![Latest release](https://img.shields.io/github/v/release/rishiteja21/ByTune?label=release&color=a8324a)](https://github.com/rishiteja21/ByTune/releases/latest)
-[![Downloads](https://img.shields.io/github/downloads/rishiteja21/ByTune/total?label=downloads&color=a8324a)](https://github.com/rishiteja21/ByTune/releases)
-[![Stars](https://img.shields.io/github/stars/rishiteja21/ByTune?color=a8324a)](https://github.com/rishiteja21/ByTune/stargazers)
-[![License](https://img.shields.io/github/license/rishiteja21/ByTune?color=a8324a)](LICENSE)
-[![Platform](https://img.shields.io/badge/platform-Windows%2010%2F11%20·%20macOS%2013%2B%20·%20Linux-1f6f5c)](#installation)
-
----
-
 ## What is different in this fork
 
 This is the [sarang-cmd/ByTune](https://github.com/sarang-cmd/ByTune) fork of [rishiteja21/ByTune](https://github.com/rishiteja21/ByTune). On top of upstream `main`, the `feature/playlist-downloads-mega` branch (PR #52) adds:
@@ -27,6 +13,20 @@ This is the [sarang-cmd/ByTune](https://github.com/sarang-cmd/ByTune) fork of [r
 - **Cleanup.** Removed 16 stale or duplicate screenshots and the old `README_REDESIGN_REPORT.md`.
 
 A separate branch, `feature/mp3-downloads-and-autodj`, keeps the postponed Auto DJ work from PR #46 (closed, not merged). It adds a transition visualizer in the player bar and Now Playing with live volume curves, a playhead, overlap markers and editable handles, plus rule-based transition planning with tempo and key matching, fade, cut and echo out. It is not part of PR #52, and the AI DJ part is not built. See [docs/TRANSITIONS.md](https://github.com/sarang-cmd/ByTune/blob/feature/mp3-downloads-and-autodj/docs/TRANSITIONS.md).
+
+---
+
+![ByTune YouTube Music desktop app for Windows, macOS and Linux — home feed with Jump back in, library sidebar, now-playing panel and player bar](docs/screenshots/home.jpg)
+
+**ByTune is a free, open-source music player for Windows, macOS and Linux: the YouTube Music catalog and your own files in one app, with no ads, no subscription and word-synced lyrics.** Bring your Spotify playlists over, listen together with friends in Rooms, and get a real desktop player: a mini player, a fullscreen view, media keys and Replay listening stats.
+
+**[Download](#installation)** · **[Website](https://bytune.space/)** · **[Changelog](https://bytune.space/changelog)** · **[Releases](https://github.com/rishiteja21/ByTune/releases)** · **[Contributing](CONTRIBUTING.md)** · **[License](#license)**
+
+[![Latest release](https://img.shields.io/github/v/release/rishiteja21/ByTune?label=release&color=a8324a)](https://github.com/rishiteja21/ByTune/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/rishiteja21/ByTune/total?label=downloads&color=a8324a)](https://github.com/rishiteja21/ByTune/releases)
+[![Stars](https://img.shields.io/github/stars/rishiteja21/ByTune?color=a8324a)](https://github.com/rishiteja21/ByTune/stargazers)
+[![License](https://img.shields.io/github/license/rishiteja21/ByTune?color=a8324a)](LICENSE)
+[![Platform](https://img.shields.io/badge/platform-Windows%2010%2F11%20·%20macOS%2013%2B%20·%20Linux-1f6f5c)](#installation)
 
 ## What's new in v1.3.1
 
