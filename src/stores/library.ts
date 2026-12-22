@@ -79,7 +79,8 @@ export interface DownloadItem {
 export type PinnedSingleKey = "liked" | "spotify" | "replay" | "downloads" | "local";
 /** The sidebar's shortcut rows, in their order. */
 export const SINGLE_KEYS: PinnedSingleKey[] = ["liked", "spotify", "replay", "downloads", "local"];
-const PIN_DEFAULTS: Record<PinnedSingleKey, boolean> = { liked: true, spotify: true, replay: true, downloads: false, local: false };
+/** Liked and Replay are pinned by default; My Space, Downloads and Local Music are not. */
+const PIN_DEFAULTS: Record<PinnedSingleKey, boolean> = { liked: true, spotify: false, replay: true, downloads: false, local: false };
 /**
  * Pins as stored. `v2` marks a set written since Spotify and Replay became pinnable (2026-11-03).
  * An older set saved "pinned" for every row whether chosen or not, so only its unpins still count.

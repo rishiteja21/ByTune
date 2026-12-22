@@ -50,6 +50,29 @@ export const useAppleMusic = create<AppleMusicState>((set, get) => ({
   },
 }));
 
+/**
+ * Keeps the connected Apple Music account's playlists current: read at start, again when ByTune
+ * comes back to the front, and every few minutes — the sidebar lists them beside the library.
+ */
+export function watchAppleMusic(): () => void {
+  let last = 0;
+  const reread = (): void => {
+    if (Date.now() - last < 15_000) return;
+    last = Date.now();
+    void useAppleMusic.getState().refresh().catch(() => undefined);
+  };
+  const whenConnected = (): void => {
+    if (useAppleMusic.getState().status.connected) reread();
+  };
+  reread();
+  window.addEventListener("focus", whenConnected);
+  const timer = window.setInterval(whenConnected, 5 * 60_000);
+  return () => {
+    window.removeEventListener("focus", whenConnected);
+    window.clearInterval(timer);
+  };
+}
+
 /** Opens Apple Music's sign-in and says how it went. */
 export async function connectAppleMusic(): Promise<boolean> {
   const ui = useUI.getState();

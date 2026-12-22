@@ -1278,6 +1278,40 @@ body.bytune-dragging * {
   background: rgb(251 191 36);
   box-shadow: 0 0 0 3px rgb(var(--surface));
 }
+/* Where a playlist came from (PlaylistSource): the app's own icon in a dark chip on the sleeve's
+   lower-left corner, where it stays clear of the … at the top right and the play button below.
+   On a card it sits on the top sleeve's corner, as the … does; in a panel row it rides the row's
+   own 48px cover. */
+.playlist-source {
+  display: inline-grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 7px;
+  background: rgb(0 0 0 / 0.72);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.14);
+  pointer-events: none;
+}
+.playlist-source.is-sm {
+  width: 18px;
+  height: 18px;
+  border-radius: 6px;
+}
+/* On a stack's sleeve: pinned to the top sleeve's lower-left corner. */
+.stack-source {
+  position: absolute;
+  bottom: calc(13% + 8px);
+  left: calc(13% + 8px);
+  z-index: 5;
+}
+/* On a panel row: over the row's own cover, bottom right, clear of the title. */
+.row-source {
+  position: absolute;
+  right: -3px;
+  bottom: -3px;
+  z-index: 2;
+  box-shadow: 0 0 0 2px rgb(var(--panel));
+}
 /* "Import another folder": an empty sleeve drawn in dashes. */
 .stack-add .stack-art::before {
   content: "";

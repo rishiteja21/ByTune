@@ -43,6 +43,7 @@ export function PlaylistStack({ playlist }: { playlist: Playlist }) {
       covers={coversOf(playlist)}
       title={playlist.name}
       subtitle={`${pinned ? "Pinned · " : ""}${plural(playlist.tracks.length, "song", "songs")}`}
+      source={playlist.from?.app}
       onOpen={() => navigate(playlist.artistId ? { name: "artist", param: playlist.artistId } : { name: "playlist", param: playlist.id })}
       onPlay={playlist.tracks.length ? () => usePlayer.getState().playQueue(playlist.tracks, 0, playlist.id) : undefined}
       onMenu={menu}

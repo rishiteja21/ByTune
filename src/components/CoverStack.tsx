@@ -11,6 +11,7 @@ import { FitText } from "./FitText";
 import { PlayOverlay } from "./primitives";
 import { upgradeArtwork } from "../lib/artwork";
 import { useSmoothCovers } from "../lib/smoothCovers";
+import { PlaylistSourceBadge, type SourceApp } from "./PlaylistSource";
 
 /** At the same size as everywhere else a cover shows, so it downloads once. */
 const bg = (src: string): string => `url(${JSON.stringify(upgradeArtwork(src))})`;
@@ -26,6 +27,7 @@ export function CoverStack({
   onMenu,
   lit,
   warn,
+  source,
   fallback: Fallback = Music2,
   rootProps,
 }: {
@@ -40,6 +42,8 @@ export function CoverStack({
   lit?: boolean;
   /** it needs attention (a local folder that can't be reached): an amber mark, the subtitle in amber */
   warn?: boolean;
+  /** the app a playlist came from: its icon marks the sleeve (Spotify, Apple Music) */
+  source?: SourceApp;
   /** drawn on the sleeve when there's no cover */
   fallback?: LucideIcon;
   /** the root's drag source / drop target / context-menu handlers */
@@ -91,6 +95,7 @@ export function CoverStack({
             <AlertTriangle className="w-3.5 h-3.5" />
           </span>
         )}
+        {source && <PlaylistSourceBadge app={source} className="stack-source" />}
         {onMenu && (
           <button
             type="button"

@@ -81,7 +81,7 @@ export function collectionFacts(tracks: Track[]): CollectionFacts {
 }
 
 /** Whether a left-panel row is the page open in the middle panel. */
-export function rowIsOpen(row: { id: string; kind: string; artistId?: string }, view: View): boolean {
+export function rowIsOpen(row: { id: string; kind: string; artistId?: string; app?: string }, view: View): boolean {
   switch (view.name) {
     case "library":
       return (view.param === "liked" && row.id === "__liked__") || (view.param === "downloaded" && row.kind === "downloads");
@@ -89,11 +89,12 @@ export function rowIsOpen(row: { id: string; kind: string; artistId?: string }, 
     case "local":
     case "replay":
       return row.kind === view.name;
-    // My Space stays lit inside it: on an app's page, or one of that app's playlists.
+    // On an app's playlist, that account playlist's own row is lit; My Space is lit on its own page only.
     case "space":
+      return row.kind === "space";
     case "spotify":
     case "apple":
-      return row.kind === "space";
+      return row.kind === "appPlaylist" && row.app === view.name && row.id === view.param;
     case "playlist":
     case "folder":
       return row.kind === view.name && row.id === view.param;
@@ -102,6 +103,14 @@ export function rowIsOpen(row: { id: string; kind: string; artistId?: string }, 
     default:
       return false;
   }
+}
+
+/**
+ * Whether one of a folder's playlists is the page open in the middle panel — the folder row then
+ * stays lit along with the playlist's own row, so an open folder's group reads as where you are.
+ */
+export function folderIsOpen(folderId: string, playlists: ReadonlyArray<{ id: string; folderId?: string }>, view: View): boolean {
+  return view.name === "playlist" && playlists.some((p) => p.id === view.param && p.folderId === folderId);
 }
 
 /** Asks for a name (the numbered default filled in), then makes the folder and opens it to be filled. */

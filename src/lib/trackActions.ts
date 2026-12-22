@@ -17,6 +17,7 @@ import {
 import { downloadAll, startDownload } from "./downloads";
 import { plural } from "./format";
 import { playlistThumb } from "./collection";
+import { sourceName } from "../components/PlaylistSource";
 import { playAlbum } from "./album";
 import { playPlaylist } from "./playlist";
 import { copyLink, youtubeAlbumLink, youtubePlaylistLink } from "./playlistShare";
@@ -216,7 +217,7 @@ export function playlistHeaderItems(playlist: Playlist): MenuItem[] {
     {
       subject: {
         title: playlist.name,
-        subtitle: `Playlist · ${plural(playlist.tracks.length, "song", "songs")}`,
+        subtitle: `${plural(playlist.tracks.length, "song", "songs")}${playlist.from ? ` · from ${sourceName(playlist.from.app)}` : ""}`,
         thumb: playlistThumb(playlist),
       },
     },

@@ -8,20 +8,28 @@
  */
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
+  ChevronRight,
   Download,
+  ExternalLink,
   EyeOff,
   Folder,
+  FolderOpen,
   Heart,
   Library,
   ListPlus,
   Music2,
   Pin,
   PinOff,
+  RefreshCw,
   User,
 } from "lucide-react";
 import { isPinned, useLibrary, type PinnedSingleKey, type Playlist } from "../stores/library";
 import { useSettings } from "../stores/settings";
 import { usePanelLayout } from "../stores/panelLayout";
+import { useLibraryTree } from "../stores/libraryTree";
+import { useSpotify, spotifyUrl } from "../lib/spotify";
+import { useAppleMusic, appleMusicUrl } from "../lib/appleMusic";
+import { APPLE_SLEEVE, SPOTIFY_LIKED_COVER, SPOTIFY_SLEEVE } from "../lib/libraryCovers";
 import { playingFromRow, usePlayer } from "../stores/player";
 import { useUI } from "../stores/ui";
 import { EqBars } from "./primitives";
@@ -30,7 +38,7 @@ import { shortTitle } from "../lib/format";
 import { addSongsToPlaylists, staysOnDevice, toggleLikeSong } from "../lib/devicePlaylists";
 import { upgradeArtwork } from "../lib/artwork";
 import { CreateMenu } from "./CreateMenu";
-import { askForNewFolder, folderMenuItems, playlistThumb, rowIsOpen } from "../lib/collection";
+import { askForNewFolder, folderIsOpen, folderMenuItems, playlistThumb, rowIsOpen } from "../lib/collection";
 import { playlistOwnItems } from "../lib/trackActions";
 import { draggingFromPlaylist, dragHasAlbum, dragHasArtist, dragHasPlaylist, dragHasTrack, readAlbum, readArtist, readPlaylist, readTrack, type AlbumPayload, type ArtistPayload, type PlaylistPayload } from "../lib/dnd";
 import { requireBridge } from "../lib/bridge";
@@ -42,10 +50,13 @@ import { useSortable, type SortableRowProps } from "../lib/useSortable";
 import type { Track } from "../types";
 import { GlassBackdrop, useGlassDrawn } from "./GlassBackdrop";
 import { useSmoothCovers } from "../lib/smoothCovers";
+import { PlaylistSourceBadge, type SourceApp } from "./PlaylistSource";
 
 /** My Space took over the Spotify row's place, and keeps its id and "spotify" key, so saved pins, order and
  *  hiding (and older ByTunes syncing them) carry on. */
 const SPACE_ROW = "__spotify__";
+/** Above this many account playlists for one app, the sidebar lists the first few and a "Show all" row. */
+const APP_PLAYLIST_LIMIT = 8;
 
 /* ============================================================ nav */
 
@@ -54,7 +65,9 @@ interface LibRow {
   title: string;
   subtitle: string;
   thumb?: string;
-  kind: "playlist" | "artist" | "folder" | "local" | "downloads" | "replay" | "space";
+  kind: "playlist" | "artist" | "folder" | "openFolder" | "local" | "downloads" | "replay" | "space" | "appPlaylist" | "appMore" | "appReconnect";
+  /** account playlists: which app's account playlist this row is */
+  app?: SourceApp;
   /** artist-imported playlists open the artist page instead of the list */
   artistId?: string;
   /** playlists: the folder they're filed in; folders: their own id */
@@ -63,11 +76,13 @@ interface LibRow {
   pinned?: boolean;
   /** which shortcut pin this row toggles (liked / downloads / local) */
   singleKey?: PinnedSingleKey;
+  /** a playlist shown under its folder's row, indented (the folder is open in the panel) */
+  nested?: boolean;
 }
 
 /** One place in the list: a row, or a folder with its open playlists, moved together. */
 interface Entry {
-  /** "single:<key>", "artist:<id>", "playlist:<id>" or "folder:<id>" (lib/libraryOrder) */
+  /** "single:<key>", "artist:<id>", "playlist:<id>", "folder:<id>" or "account:<app>:<id>" (lib/libraryOrder) */
   key: string;
   rows: LibRow[];
 }
@@ -91,6 +106,13 @@ function LibraryPill({ rail }: { rail: boolean }) {
   const playingFrom = usePlayer(playingFromRow);
 
   const libraryOrder = useLibrary((s) => s.libraryOrder);
+  /** the folders opened out in the panel (this computer's own preference) */
+  const expandedFolders = useLibraryTree((s) => s.expanded);
+  const toggleFolder = (folderId: string): void => useLibraryTree.getState().toggle(folderId);
+  const spotifyStatus = useSpotify((s) => s.status);
+  const spotifyPlaylists = useSpotify((s) => s.playlists);
+  const appleStatus = useAppleMusic((s) => s.status);
+  const applePlaylists = useAppleMusic((s) => s.playlists);
   /** the scrolling list, and the rows inside it that a drag reorders */
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const rowsRef = useRef<HTMLDivElement | null>(null);
@@ -200,7 +222,7 @@ function LibraryPill({ rail }: { rail: boolean }) {
   // A playlist of nothing but songs from this computer stays here, and says so where "Playlist" would be.
   const subtitleOf = (p: Playlist): string =>
     `${staysOnDevice(p) ? "On this device" : "Playlist"} · ${p.tracks.length} ${p.tracks.length === 1 ? "track" : "tracks"}`;
-  const playlistRow = (p: Playlist): LibRow => ({
+  const playlistRow = (p: Playlist, nested = false): LibRow => ({
     id: p.id,
     title: p.name,
     subtitle: subtitleOf(p),
@@ -208,23 +230,133 @@ function LibraryPill({ rail }: { rail: boolean }) {
     kind: "playlist",
     artistId: p.artistId,
     ...(p.folderId ? { folderId: p.folderId } : {}),
+    ...(nested ? { nested: true } : {}),
   });
+  // The connected accounts' own playlists, right in the panel — each opening straight to the
+  // matched playlist (one click from Your Library, no walk through My Space). The source badge on
+  // the cover says which app it came from, so no Spotify / Apple Music group rows sit above them.
+  // Shown while connected, with playlists to list.
+  const accountSubtitle = (p: { owner?: string }, accountName?: string): string =>
+    p.owner ? (p.owner === accountName ? "By you" : `By ${p.owner}`) : "Playlist";
+  const accountEntries: Entry[] = [];
+  const reconnectEntry = (app: SourceApp, problem: string): Entry => ({
+    key: `account:${app}:__reconnect__`,
+    rows: [
+      {
+        id: "__reconnect__",
+        title: `Reconnect ${app === "spotify" ? "Spotify" : "Apple Music"}`,
+        subtitle: problem,
+        kind: "appReconnect",
+        app,
+      },
+    ],
+  });
+  if (spotifyStatus.connected) {
+    // Liked Songs first, the way Spotify's own library lists it.
+    const lists = [
+      ...spotifyPlaylists.filter((p) => p.id === "liked"),
+      ...spotifyPlaylists.filter((p) => p.id !== "liked"),
+    ];
+    // A long account list stops at the limit: the rest stays a click away in My Space.
+    const shown = lists.slice(0, APP_PLAYLIST_LIMIT);
+    for (const p of shown) {
+      accountEntries.push({
+        key: `account:spotify:${p.id}`,
+        rows: [
+          {
+            id: p.id,
+            // "Spotify Liked Songs", not another "Liked Songs" beside ByTune's own row.
+            title: p.id === "liked" ? "Spotify Liked Songs" : p.name,
+            subtitle: accountSubtitle(p, spotifyStatus.name),
+            thumb: p.id === "liked" ? SPOTIFY_LIKED_COVER : p.thumb,
+            kind: "appPlaylist",
+            app: "spotify",
+          },
+        ],
+      });
+    }
+    if (lists.length > APP_PLAYLIST_LIMIT) {
+      accountEntries.push({
+        key: "account:spotify:__more__",
+        rows: [
+          {
+            id: "__more__",
+            title: `Show all ${lists.length} Spotify playlists`,
+            subtitle: "In My Space",
+            thumb: SPOTIFY_SLEEVE,
+            kind: "appMore",
+            app: "spotify",
+          },
+        ],
+      });
+    }
+    if (spotifyStatus.problem) accountEntries.push(reconnectEntry("spotify", spotifyStatus.problem));
+  }
+  if (appleStatus.connected) {
+    const shown = applePlaylists.slice(0, APP_PLAYLIST_LIMIT);
+    for (const p of shown) {
+      accountEntries.push({
+        key: `account:apple:${p.id}`,
+        rows: [
+          {
+            id: p.id,
+            title: p.name,
+            subtitle: accountSubtitle(p),
+            thumb: p.thumb,
+            kind: "appPlaylist",
+            app: "apple",
+          },
+        ],
+      });
+    }
+    if (applePlaylists.length > APP_PLAYLIST_LIMIT) {
+      accountEntries.push({
+        key: "account:apple:__more__",
+        rows: [
+          {
+            id: "__more__",
+            title: `Show all ${applePlaylists.length} Apple Music playlists`,
+            subtitle: "In My Space",
+            thumb: APPLE_SLEEVE,
+            kind: "appMore",
+            app: "apple",
+          },
+        ],
+      });
+    }
+    if (appleStatus.problem) accountEntries.push(reconnectEntry("apple", appleStatus.problem));
+  }
+  // A playlist filed in a folder is not a row of its own: it is shown under its folder when that
+  // folder is open in the panel (Spotify's library: folders hold playlists, and open out to show them).
   const unfiled = playlists.filter((p) => !p.folderId);
-  // Pinned rows stay on top where they are; every row below moves by drag, in the order last
-  // dragged (lib/libraryOrder), a folder together with its open playlists.
+  /** folders get a chevron lead, so the other rows keep a spacer there and the covers line up */
+  const hasLeads = folders.length > 0;
+  // Pinned rows stay on top where they are; every row below moves by drag (lib/libraryOrder), a
+  // folder together with its open playlists.
   const fixed: Entry[] = [
     ...singles.filter((r) => r.pinned).map((r) => ({ key: `single:${r.singleKey}`, rows: [r] })),
     ...unfiled.filter((p) => p.pinned).map((p) => ({ key: `playlist:${p.id}`, rows: [playlistRow(p)] })),
   ];
   const movable: Entry[] = [
+    // The account playlists sit at the top by default; drag them anywhere like a folder.
+    ...accountEntries,
     ...followedArtists.map((a) => ({ key: `artist:${a.id}`, rows: [{ id: a.id, title: a.name, subtitle: "Artist", thumb: a.thumb, kind: "artist" as const }] })),
     ...unfiled.filter((p) => !p.pinned).map((p) => ({ key: `playlist:${p.id}`, rows: [playlistRow(p)] })),
-    // A folder is one row: it opens its page in the middle panel (FolderView), where its playlists are.
+    // A folder is one entry: it opens its page in the middle panel (FolderView), and one click on its
+    // chevron opens it out here, its playlists indented under its row.
     ...folders.map((f) => {
       const filed = playlists.filter((p) => p.folderId === f.id);
+      // Folded to the rail only covers show, so a folder stays one cover there: nothing to open out.
+      const open = !rail && expandedFolders.includes(f.id);
       return {
         key: `folder:${f.id}`,
-        rows: [{ id: f.id, title: f.name, subtitle: `Folder · ${filed.length} ${filed.length === 1 ? "playlist" : "playlists"}`, kind: "folder" as const, folderId: f.id }],
+        rows: [
+          { id: f.id, title: f.name, subtitle: `Folder · ${filed.length} ${filed.length === 1 ? "playlist" : "playlists"}`, kind: "folder" as const, folderId: f.id },
+          ...(open ? filed.map((p) => playlistRow(p, true)) : []),
+          ...(open && filed.length
+            ? [{ id: f.id, title: "Open folder", subtitle: `Play all in ${f.name}`, kind: "openFolder" as const, folderId: f.id, nested: true }]
+            : []),
+        ],
       };
     }),
     ...singles.filter((r) => !r.pinned).map((r) => ({ key: `single:${r.singleKey}`, rows: [r] })),
@@ -402,12 +534,12 @@ function LibraryPill({ rail }: { rail: boolean }) {
   };
   const openFolder = (folderId: string): void => navigate({ name: "folder", param: folderId });
   const scheduleExpand = (folderId: string): void => {
-    const v = useUI.getState().view;
-    if (v.name === "folder" && v.param === folderId) return;
+    if (expandedFolders.includes(folderId)) return;
     if (expandTimer.current !== null) return;
     expandTimer.current = window.setTimeout(() => {
       expandTimer.current = null;
-      openFolder(folderId);
+      // Opens out in the panel, where the drag can land on one of its playlists — the page never moves.
+      useLibraryTree.getState().expand(folderId);
     }, 650);
   };
   useEffect(() => {
@@ -491,12 +623,12 @@ function LibraryPill({ rail }: { rail: boolean }) {
       return;
     }
     if (r.kind === "folder" && dragHasTrack(e)) {
-      // Folders hold playlists, not songs: open the folder's page so the next
-      // drag can land on a playlist there, and say so once.
+      // Folders hold playlists, not songs: open the folder out so the next drag can land on a
+      // playlist under it, and say so once.
       e.preventDefault();
       e.stopPropagation();
       setDropHover(null);
-      openFolder(r.id);
+      useLibraryTree.getState().expand(r.id);
       setPulse(r.id);
       window.setTimeout(() => setPulse((cur) => (cur === r.id ? null : cur)), 650);
       useUI.getState().toast(`“${r.title}” holds playlists — drop onto one of them`, "info");
@@ -517,6 +649,13 @@ function LibraryPill({ rail }: { rail: boolean }) {
         navigate({ name: "downloads" });
         break;
       case "folder":
+        // A folder opens out here, in the panel — its playlists come out under its row, the way
+        // Spotify's library does. Its own page is still a click away: double-click the row, or
+        // "Open folder" in its menu.
+        if (playlists.some((p) => p.folderId === r.id)) toggleFolder(r.id);
+        else openFolder(r.id);
+        break;
+      case "openFolder":
         openFolder(r.id);
         break;
       case "local":
@@ -527,6 +666,13 @@ function LibraryPill({ rail }: { rail: boolean }) {
         break;
       case "space":
         navigate({ name: "space" });
+        break;
+      case "appPlaylist":
+        if (r.app) navigate({ name: r.app, param: r.id });
+        break;
+      case "appMore":
+      case "appReconnect":
+        if (r.app) navigate({ name: r.app });
         break;
     }
   };
@@ -593,9 +739,57 @@ function LibraryPill({ rail }: { rail: boolean }) {
     if (r.kind === "folder") {
       const folder = folders.find((f) => f.id === r.id);
       if (!folder) return;
+      const filed = playlists.filter((p) => p.folderId === folder.id);
+      const open = expandedFolders.includes(folder.id);
       e.preventDefault();
       e.stopPropagation();
-      openContextMenu(e.clientX, e.clientY, folderMenuItems(folder));
+      openContextMenu(e.clientX, e.clientY, [
+        // The folder's own page — its cover wall, Play/Shuffle for everything in it. A click on the
+        // row opens the folder out instead, so this (or a double-click) is how the page is reached.
+        { label: "Open folder", icon: FolderOpen, action: () => openFolder(folder.id) },
+        ...(filed.length
+          ? [
+              {
+                label: open ? "Hide its playlists" : "Show its playlists",
+                icon: Folder,
+                action: () => toggleFolder(folder.id),
+              },
+            ]
+          : []),
+        ...folderMenuItems(folder),
+      ]);
+      return;
+    }
+    if (r.kind === "appMore" && r.app) {
+      const app = r.app;
+      e.preventDefault();
+      e.stopPropagation();
+      openContextMenu(e.clientX, e.clientY, [
+        { label: "Open in My Space", icon: ExternalLink, action: () => navigate({ name: app }) },
+      ]);
+      return;
+    }
+    if (r.kind === "appReconnect" && r.app) {
+      const app = r.app;
+      e.preventDefault();
+      e.stopPropagation();
+      openContextMenu(e.clientX, e.clientY, [
+        { label: `Open ${app === "spotify" ? "Spotify" : "Apple Music"}`, icon: ExternalLink, action: () => navigate({ name: app }) },
+      ]);
+      return;
+    }
+    if (r.kind === "appPlaylist" && r.app) {
+      const app = r.app;
+      const url = app === "spotify" ? spotifyUrl(r.id) : appleMusicUrl(r.id);
+      e.preventDefault();
+      e.stopPropagation();
+      openContextMenu(e.clientX, e.clientY, [
+        {
+          label: `Open in ${app === "spotify" ? "Spotify" : "Apple Music"}`,
+          icon: ExternalLink,
+          action: () => void window.open(url, "_blank", "noopener"),
+        },
+      ]);
     }
   };
 
@@ -634,23 +828,40 @@ function LibraryPill({ rail }: { rail: boolean }) {
 
   function renderRow(r: LibRow, drag: SortableRowProps | undefined): ReactNode {
     const filed = r.kind === "folder" ? playlists.filter((p) => p.folderId === r.id) : [];
+    /** a folder: a row that opens out to show the playlists filed in it */
+    const isGroup = r.kind === "folder";
+    const groupKids = filed.length;
     // A folder plays when one of its playlists (or the folder itself) does.
     const isCurrent =
       playingFrom !== null && (playingFrom === r.id || playingFrom === r.artistId || filed.some((p) => p.id === playingFrom));
     const open = rowIsOpen(r, view);
+    /** a group holding the page that's open stays lit along with the playlist's own row */
+    const lit = open || (r.kind === "folder" && folderIsOpen(r.id, playlists, view));
+    /** the page open in the middle panel is this very row (not just a child of it) */
+    const isPage =
+      r.kind === "folder" ? view.name === "folder" && view.param === r.id : open;
+    /** a folder opens out under its own row */
+    const groupOpen = isGroup && !rail && expandedFolders.includes(r.id);
     /** a folder's face: its playlists' covers, four up once it has four */
     const folderArt = [...new Set(filed.map(playlistThumb).filter((t): t is string => !!t))].slice(0, 4);
+    /** a playlist brought in from Spotify or Apple Music, or an account playlist: its cover wears the app's mark */
+    const source =
+      r.kind === "playlist" ? playlists.find((p) => p.id === r.id)?.from?.app : r.kind === "appPlaylist" ? r.app : undefined;
     return (
       <div
         key={`${r.kind}-${r.id}`}
         {...drag}
         role="button"
         tabIndex={0}
-        aria-current={open ? "page" : undefined}
+        aria-current={isPage ? "page" : undefined}
         // The rail shows covers only: the name is the tooltip and what a screen reader says.
         aria-label={rail ? r.title : undefined}
         title={rail ? r.title : undefined}
-        onClick={() => onClickRow(r)}
+        onClick={(e) => {
+          // The second click of a double-click is the group's own page (onDoubleClick), not another toggle.
+          if (isGroup && e.detail > 1) return;
+          onClickRow(r);
+        }}
         onKeyDown={(e) => {
           if ((e.key === "Enter" || e.key === " ") && e.target === e.currentTarget) {
             e.preventDefault();
@@ -658,18 +869,45 @@ function LibraryPill({ rail }: { rail: boolean }) {
           } else drag?.onKeyDown(e);
         }}
         onContextMenu={(e) => onRowContextMenu(e, r)}
+        // A folder opens out under its row on a click; a double-click opens its own page instead.
+        onDoubleClick={r.kind === "folder" ? () => openFolder(r.id) : undefined}
         onDragOver={(e) => onRowDragOver(e, r)}
         onDragLeave={(e) => onRowDragLeave(e, r)}
         onDrop={(e) => onRowDrop(e, r)}
         // The open page's row keeps the hover's light, a touch stronger, so it reads as "you're here".
-        className={`fit-host group relative w-full flex items-center ${rail ? "justify-center" : "gap-3"} p-2 rounded-lg text-left cursor-pointer select-none ${
-          open ? "bg-ink-hi/[0.08]" : "hover:bg-ink-hi/[0.05]"
+        className={`fit-host group relative w-full flex items-center ${rail ? "justify-center" : "gap-3"} ${
+          r.nested ? "py-2 pl-14 pr-2" : "p-2"
+        } rounded-lg text-left cursor-pointer select-none ${
+          lit ? "bg-ink-hi/[0.08]" : "hover:bg-ink-hi/[0.05]"
         } active:bg-ink-hi/[0.1] transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40 ${
           dropHover === r.id ? "ring-2 ring-inset ring-accent/60 bg-ink-hi/[0.08] scale-[1.02]" : ""
         } ${
           pulse === r.id ? "animate-drop-pulse" : ""
         }`}
       >
+        {isGroup && !rail ? (
+          groupKids ? (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                toggleFolder(r.id);
+              }}
+              aria-expanded={groupOpen}
+              aria-label={`${groupOpen ? "Hide" : "Show"} the playlists in ${r.title}`}
+              title={groupOpen ? "Hide its playlists" : "Show its playlists"}
+              className="grid place-items-center w-5 h-5 shrink-0 rounded-md text-ink-hi/50 hover:text-ink-hi hover:bg-ink-hi/[0.08] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40"
+            >
+              <ChevronRight className={`w-3.5 h-3.5 transition-transform duration-150 ${groupOpen ? "rotate-90" : ""}`} />
+            </button>
+          ) : (
+            // Nothing filed in it yet: the row keeps the chevron's width, so groups line up.
+            <span aria-hidden className="w-5 h-5 shrink-0" />
+          )
+        ) : !rail && !r.nested && hasLeads ? (
+          // Every other top-level row keeps the same lead, so covers line up down the list.
+          <span aria-hidden className="w-5 h-5 shrink-0" />
+        ) : null}
         {r.kind === "artist" ? (
           r.thumb ? (
             <img
@@ -698,17 +936,28 @@ function LibraryPill({ rail }: { rail: boolean }) {
             </span>
           )
         ) : r.thumb ? (
-          <img src={upgradeArtwork(r.thumb)} alt="" draggable={false} className="w-12 h-12 rounded-md object-cover art-hairline shrink-0" />
+          <span className="relative shrink-0">
+            <img src={upgradeArtwork(r.thumb)} alt="" draggable={false} className="w-12 h-12 rounded-md object-cover art-hairline block" />
+            {/* A playlist brought in from Spotify or Apple Music says so on its cover, here too. */}
+            {source && <PlaylistSourceBadge app={source} size="sm" className="row-source" />}
+          </span>
         ) : (
-          <div className="w-12 h-12 rounded-md bg-ink-hi/[0.06] art-hairline shrink-0 grid place-items-center">
-            {r.kind === "downloads" ? (
-              <Download className="w-4 h-4 text-ink-hi/35" />
-            ) : r.kind === "playlist" ? (
-              <Music2 className="w-4 h-4 text-ink-hi/35" />
-            ) : (
-              <Heart className="w-4 h-4 text-ink-hi/35" />
-            )}
-          </div>
+          <span className="relative shrink-0">
+            <span className="w-12 h-12 rounded-md bg-ink-hi/[0.06] art-hairline grid place-items-center">
+              {r.kind === "downloads" ? (
+                <Download className="w-4 h-4 text-ink-hi/35" />
+              ) : r.kind === "openFolder" ? (
+                <FolderOpen className="w-4 h-4 text-ink-hi/35" />
+              ) : r.kind === "appReconnect" ? (
+                <RefreshCw className="w-4 h-4 text-ink-hi/35" />
+              ) : r.kind === "playlist" || r.kind === "appPlaylist" ? (
+                <Music2 className="w-4 h-4 text-ink-hi/35" />
+              ) : (
+                <Heart className="w-4 h-4 text-ink-hi/35" />
+              )}
+            </span>
+            {source && <PlaylistSourceBadge app={source} size="sm" className="row-source" />}
+          </span>
         )}
         {rail ? (
           isCurrent && (

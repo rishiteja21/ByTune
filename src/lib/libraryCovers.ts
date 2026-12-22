@@ -79,6 +79,14 @@ const appSleeve = (color: string, mark: string): string =>
       `<rect width="240" height="240" fill="#0d0d12"/><rect width="240" height="240" fill="url(#l)"/>${mark}`
   );
 
+/** Spotify's Liked Songs has no artwork of its own: a white heart in Spotify's green light. */
+export const SPOTIFY_LIKED_COVER = svg(
+  `<defs><radialGradient id="l" cx="50%" cy="115%" r="100%"><stop offset="0" stop-color="#1ED760" stop-opacity="0.95"/>` +
+    `<stop offset="0.45" stop-color="#1ED760" stop-opacity="0.3"/><stop offset="1" stop-color="#1ED760" stop-opacity="0"/></radialGradient></defs>` +
+    `<rect width="240" height="240" fill="#0c120e"/><rect width="240" height="240" fill="url(#l)"/>` +
+    `<path transform="translate(84 82) scale(3)" fill="#fff" d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/>`
+);
+
 export const SPOTIFY_SLEEVE = appSleeve(
   "#1ED760",
   `<path transform="translate(66 66) scale(4.5)" fill="#1ED760" d="M12.438 1.009C6.368.769 1.251 5.494 1.008 11.565c-.24 6.07 4.485 11.186 10.556 11.426 6.07.242 11.185-4.484 11.427-10.554S18.507 1.251 12.438 1.009m4.644 16.114a.657.657 0 0 1-.897.246 13.2 13.2 0 0 0-4.71-1.602 13.2 13.2 0 0 0-4.968.242.658.658 0 0 1-.31-1.278 14.5 14.5 0 0 1 5.46-.265c1.837.257 3.579.851 5.177 1.76.315.178.425.58.246.896zm1.445-2.887a.853.853 0 0 1-1.158.344 16.2 16.2 0 0 0-5.475-1.797 16.2 16.2 0 0 0-5.758.219.855.855 0 0 1-1.018-.65.85.85 0 0 1 .65-1.018 17.9 17.9 0 0 1 6.362-.241 17.9 17.9 0 0 1 6.049 1.985c.415.224.57.743.344 1.158zm1.602-3.255a1.05 1.05 0 0 1-1.418.448 19.7 19.7 0 0 0-6.341-2.025 19.6 19.6 0 0 0-6.655.199 1.05 1.05 0 1 1-.417-2.06 21.7 21.7 0 0 1 7.364-.22 21.7 21.7 0 0 1 7.019 2.24c.515.268.715.903.448 1.418"/>`

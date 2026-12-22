@@ -11,6 +11,7 @@ import { CollectionHero, HERO_PLAY } from "../components/CollectionHero";
 import { PlaylistStack, coversOf } from "../components/PlaylistStack";
 import { HERO_ROUND } from "../components/PlaylistHero";
 import { FitText } from "../components/FitText";
+import { PlaylistSourceBadge } from "../components/PlaylistSource";
 import { Artwork, Btn, EmptyState } from "../components/primitives";
 import { collectionFacts, dropOnFolder, folderMenuItems, playlistThumb } from "../lib/collection";
 import { dragHasAlbum, dragHasPlaylist } from "../lib/dnd";
@@ -139,7 +140,10 @@ export function FolderView({ folderId }: { folderId: string }) {
               const elsewhere = p.folderId ? folders.find((f) => f.id === p.folderId)?.name : undefined;
               return (
                 <div key={p.id} className="flex items-center gap-3.5 px-3 py-2.5 rounded-xl hover:bg-ink-hi/[0.04] transition-colors">
-                  <Artwork src={playlistThumb(p)} className="w-11 h-11 rounded-md shrink-0" iconClassName="w-4 h-4" alt="" />
+                  <span className="relative shrink-0">
+                    <Artwork src={playlistThumb(p)} className="w-11 h-11 rounded-md" iconClassName="w-4 h-4" alt="" />
+                    {p.from && <PlaylistSourceBadge app={p.from.app} size="sm" className="row-source" />}
+                  </span>
                   <div className="min-w-0 flex-1">
                     <FitText text={p.name} className="text-[14.5px] font-semibold text-ink-hi" />
                     <span className="block text-[12.5px] text-ink-dim">

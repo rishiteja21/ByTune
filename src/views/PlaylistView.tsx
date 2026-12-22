@@ -30,6 +30,9 @@ import { useSortable, type SortableDragProps } from "../lib/useSortable";
 import { collectionFacts } from "../lib/collection";
 import { fmtTime, shortTitle } from "../lib/format";
 import { FitText } from "../components/FitText";
+import { PlaylistSourceBadge, sourceName } from "../components/PlaylistSource";
+import { SPOTIFY_GREEN } from "../components/SpotifyIcon";
+import { APPLE_MUSIC_RED } from "../components/AppleMusicIcon";
 import { useLibrary, type Playlist } from "../stores/library";
 import { isLocalSong, staysOnDevice, toggleLikeSong } from "../lib/devicePlaylists";
 import { usePlayer } from "../stores/player";
@@ -152,7 +155,15 @@ export function PlaylistView({ playlistId }: { playlistId: string }) {
     <div className="pb-14">
       <CollectionHero
         icon={onDevice ? HardDrive : ListMusic}
-        kind={onDevice ? "On this device" : "Your playlist"}
+        mark={playlist.from ? <PlaylistSourceBadge app={playlist.from.app} className="!bg-white/[0.14] !shadow-none" /> : undefined}
+        light={playlist.from?.app === "spotify" ? SPOTIFY_GREEN : playlist.from?.app === "apple" ? APPLE_MUSIC_RED : undefined}
+        kind={
+          playlist.from
+            ? `${sourceName(playlist.from.app)} playlist${onDevice ? " · on this device" : ""}`
+            : onDevice
+              ? "On this device"
+              : "Your playlist"
+        }
         title={playlist.name}
         // An artist's playlist leads with the artist's photo.
         // An artist's playlist leads with their photo. The listener's own cover is the playlist's picture

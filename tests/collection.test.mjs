@@ -73,11 +73,16 @@ test("the left-panel row of the page open in the middle panel", () => {
   assert.deepEqual(open({ name: "downloads" }), [downloads]);
   assert.deepEqual(open({ name: "local", param: "D:\\Music\\ENGLISH" }), [local], "a folder of local music is still Local Music");
   assert.deepEqual(open({ name: "replay" }), [replay]);
-  // My Space stays lit inside it: its own page, an app's page, an app's playlist.
-  assert.deepEqual(open({ name: "space" }), [space]);
-  assert.deepEqual(open({ name: "spotify", param: "liked" }), [space]);
-  assert.deepEqual(open({ name: "apple" }), [space]);
-  assert.deepEqual(open({ name: "apple", param: "p.V7VYlqXFvJXN3B" }), [space]);
+  assert.deepEqual(open({ name: "space" }), [space], "My Space is lit on its own page");
+  // An account playlist row lights only when it is the one open; another app's or playlist's is not.
+  const accountList = { id: "liked", kind: "appPlaylist", app: "spotify" };
+  const appRows = [space, accountList];
+  const openApp = (view) => appRows.filter((r) => rowIsOpen(r, view));
+  assert.deepEqual(openApp({ name: "spotify" }), [], "the Spotify page itself has no sidebar row");
+  assert.deepEqual(openApp({ name: "spotify", param: "liked" }), [accountList]);
+  assert.deepEqual(openApp({ name: "spotify", param: "other" }), [], "another account playlist is not lit");
+  assert.deepEqual(openApp({ name: "apple", param: "liked" }), [], "the same id under another app is not lit");
+  assert.deepEqual(openApp({ name: "space" }), [space]);
   assert.deepEqual(open({ name: "playlist", param: "pl1" }), [mix]);
   assert.deepEqual(open({ name: "folder", param: "f1" }), [folder]);
   assert.deepEqual(open({ name: "artist", param: "UCabc" }), [artist, artistList], "the artist, and the playlist that opens the artist");

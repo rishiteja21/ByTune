@@ -1,7 +1,7 @@
 /**
  * Your Library's shortcut pins (src/stores/library.ts isPinned / togglePinSingle, and the sync
- * merge): Liked, Spotify and Replay are pinned by default, Downloads and Local Music not. A pin set
- * saved before that (no `v2`) said "pinned" for every row by default, so only its unpins still count.
+ * merge): Liked and Replay are pinned by default; My Space, Downloads and Local Music are not. A pin
+ * set saved before that (no `v2`) said "pinned" for every row by default, so only its unpins still count.
  */
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -15,9 +15,9 @@ const store = build({
 }).then((r) => import(`data:text/javascript;base64,${Buffer.from(r.outputFiles[0].text).toString("base64")}`));
 
 const pinsOf = (isPinned, pins) => Object.fromEntries(["liked", "spotify", "replay", "downloads", "local"].map((k) => [k, isPinned(pins, k)]));
-const NEW_DEFAULTS = { liked: true, spotify: true, replay: true, downloads: false, local: false };
+const NEW_DEFAULTS = { liked: true, spotify: false, replay: true, downloads: false, local: false };
 
-test("a new install: Liked, Spotify and Replay pinned; Downloads and Local Music not", async () => {
+test("a new install: Liked and Replay pinned; My Space, Downloads and Local Music not", async () => {
   const { isPinned, useLibrary, SINGLE_KEYS } = await store;
   assert.deepEqual(SINGLE_KEYS, ["liked", "spotify", "replay", "downloads", "local"], "the sidebar's order");
   assert.deepEqual(pinsOf(isPinned, useLibrary.getState().pinnedSingles), NEW_DEFAULTS);
@@ -38,7 +38,7 @@ test("toggling writes the whole set as chosen, from then on taken as it is", asy
   assert.equal(pins.v2, true);
   assert.deepEqual(pinsOf(isPinned, pins), { ...NEW_DEFAULTS, local: true });
   useLibrary.getState().togglePinSingle("spotify");
-  assert.deepEqual(pinsOf(isPinned, useLibrary.getState().pinnedSingles), { ...NEW_DEFAULTS, local: true, spotify: false });
+  assert.deepEqual(pinsOf(isPinned, useLibrary.getState().pinnedSingles), { ...NEW_DEFAULTS, local: true, spotify: true });
 });
 
 test("sync: this device's pins win, but an old 'all pinned' set loses to a chosen set from the cloud", () => {
