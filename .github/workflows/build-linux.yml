@@ -56,6 +56,11 @@ jobs:
           npm ci
           npm ci --prefix build/linux
 
+      - name: Fetch MP3 encoder
+        # Pinned ffmpeg builds (GPLv3, libmp3lame) for x64 and arm64; scripts/after-pack.cjs
+        # copies the matching binary into each package's resources/ffmpeg folder.
+        run: node scripts/fetch-encoder.mjs linux-x64 linux-arm64
+
       - name: Build renderer + electron main
         run: npm run build
         env:

@@ -205,6 +205,39 @@ test("without an album no ©alb is written, and an old one is dropped", async ()
   });
 });
 
+async function readGenre(buf) {
+  const { common, native } = await parseBuffer(buf, { mimeType: "audio/mp4" });
+  return { genre: common.genre?.[0], items: native.iTunes.map((t) => t.id) };
+}
+
+test("genre is written as ©gen and read back, and is replaced or dropped on re-tag", async () => {
+  const before = fixture("faststart.m4a");
+  const withGenre = tag(before, { ...TAGS, genre: "Electronic" });
+  assert.deepEqual(await readGenre(withGenre), { genre: "Electronic", items: ["©nam", "©ART", "©alb", "©gen", "©too"] });
+  assert.deepEqual(audio(withGenre), audio(before));
+
+  const changed = tag(withGenre, { ...TAGS, genre: "Progressive House" });
+  assert.deepEqual(await readGenre(changed), { genre: "Progressive House", items: ["©nam", "©ART", "©alb", "©gen", "©too"] });
+
+  const without = tag(changed, TAGS);
+  assert.deepEqual(await readGenre(without), { genre: undefined, items: ["©nam", "©ART", "©alb", "©too"] });
+  assert.equal(find(without, "moov", "udta", "meta", "ilst", "©gen").length, 0);
+  assert.deepEqual(audio(without), audio(before));
+});
+
+test("genre handles Unicode, blank values and long values", async () => {
+  for (const genre of ["इलेक्ट्रॉनिक", "夜の音楽", "Dance & EDM", "A".repeat(500)]) {
+    const result = await readGenre(tag(fixture("dash.m4a"), { ...TAGS, genre }));
+    assert.equal(result.genre, genre);
+    assert.ok(result.items.includes("©gen"));
+  }
+  for (const genre of ["", "   ", undefined]) {
+    const result = await readGenre(tag(fixture("dash.m4a"), { ...TAGS, genre }));
+    assert.equal(result.genre, undefined);
+    assert.equal(result.items.includes("©gen"), false, JSON.stringify(genre));
+  }
+});
+
 test("Telugu, Hindi and Japanese titles round-trip as UTF-8", async () => {
   for (const [title, artist, album] of [
     ["నా పాట", "గాయని", "తెలుగు పాటలు"],

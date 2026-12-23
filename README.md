@@ -1,5 +1,21 @@
 # ByTune: free, open-source Spotify alternative for Windows, macOS & Linux
 
+## What is different in this fork
+
+This is the [sarang-cmd/ByTune](https://github.com/sarang-cmd/ByTune) fork of [rishiteja21/ByTune](https://github.com/rishiteja21/ByTune). On top of upstream `main`, the `feature/playlist-downloads-mega` branch (PR #52) adds:
+
+- **Native MP3 downloads.** Save M4A (default) or MP3 (CBR 128, 192, 256 or 320 kbps, or VBR V0 or V2) with a bundled FFmpeg encoder, from Settings or a track's Download as menu. An MP3 download gain (-12 dB to +12 dB, default 0) changes the loudness of the saved file only, not playback. ByTune writes ID3 tags and cover art, shows Downloading and Converting stages, and keeps the original download if conversion fails. See [docs/MP3_DOWNLOADS.md](docs/MP3_DOWNLOADS.md).
+- **Playlist folders.** An optional setting saves each playlist's Download all in its own folder named after the playlist. See [docs/PLAYLIST_FOLDERS.md](docs/PLAYLIST_FOLDERS.md).
+- **Playlist download fixes.** Playlist folders use the chosen Download folder. Clear all empties the download list and keeps saved files on disk. Redownload saves a playlist again without replacing existing files. See [docs/PLAYLIST_FIXES.md](docs/PLAYLIST_FIXES.md).
+- **File names and ETA.** Pick the parts and order of saved file names with a live preview, add playlist track numbers, and see a real time remaining estimate in the Downloads view. See [docs/DOWNLOAD_NAMING_AND_ETA.md](docs/DOWNLOAD_NAMING_AND_ETA.md).
+- **Download grouping and tags.** Group downloads by artist, genre, album or playlist, with Unknown buckets for missing values and correct artist, album and genre tags in M4A and MP3 files. See [docs/DOWNLOAD_GROUPING_AND_METADATA.md](docs/DOWNLOAD_GROUPING_AND_METADATA.md).
+- **Docs, screenshots and tests.** Five new feature docs, real-app screenshots in compact grids, and new tests for downloads, file names, ETA, grouping, tags and playlist folders.
+- **Cleanup.** Removed 16 stale or duplicate screenshots and the old `README_REDESIGN_REPORT.md`.
+
+A separate branch, `feature/mp3-downloads-and-autodj`, keeps the postponed Auto DJ work from PR #46 (closed, not merged). It adds a transition visualizer in the player bar and Now Playing with live volume curves, a playhead, overlap markers and editable handles, plus rule-based transition planning with tempo and key matching, fade, cut and echo out. It is not part of PR #52, and the AI DJ part is not built. See [docs/TRANSITIONS.md](https://github.com/sarang-cmd/ByTune/blob/feature/mp3-downloads-and-autodj/docs/TRANSITIONS.md).
+
+---
+
 ![ByTune YouTube Music desktop app for Windows, macOS and Linux — home feed with Jump back in, library sidebar, now-playing panel and player bar](docs/screenshots/home.jpg)
 
 **ByTune is a free, open-source music player for Windows, macOS and Linux: the YouTube Music catalog and your own files in one app, with no ads, no subscription and word-synced lyrics.** Bring your Spotify playlists over, listen together with friends in Rooms, and get a real desktop player: a mini player, a fullscreen view, media keys and Replay listening stats.
@@ -11,8 +27,6 @@
 [![Stars](https://img.shields.io/github/stars/rishiteja21/ByTune?color=a8324a)](https://github.com/rishiteja21/ByTune/stargazers)
 [![License](https://img.shields.io/github/license/rishiteja21/ByTune?color=a8324a)](LICENSE)
 [![Platform](https://img.shields.io/badge/platform-Windows%2010%2F11%20·%20macOS%2013%2B%20·%20Linux-1f6f5c)](#installation)
-
----
 
 ## What's new in v1.3.1
 
@@ -120,7 +134,7 @@ Import folders from your PC and they sit beside your streaming library — full 
 
 ![ByTune Downloads page with saved songs under a wall of their covers](docs/screenshots/downloads.jpg)
 
-Save songs for offline listening, with live progress, an "Open folder" shortcut, a configurable download location and a choice of quality. Downloaded songs play from the file, with their title, artist and cover.
+Save songs for offline listening, with live progress, an "Open folder" shortcut, a configurable download location and a choice of quality. Save as M4A (default) or MP3, with CBR 128, 192, 256 or 320 kbps or VBR V0 and V2, chosen in Settings or from the track right-click "Download as" menu. MP3 conversion runs inside ByTune with a bundled GPLv3 FFmpeg (libmp3lame) encoder and shows separate Downloading and Converting stages. Tags for title, artist, album, track number, year and cover art are written into M4A and MP3 files. If MP3 conversion fails, ByTune keeps the original M4A and says why. Turn on Playlist folders in Settings > Library to save each playlist's Download all into its own folder named after the playlist inside your chosen Download folder ([docs/PLAYLIST_FOLDERS.md](docs/PLAYLIST_FOLDERS.md)). Clear all in the Downloads view clears the list after a confirmation and keeps saved files on disk, and playlist menus offer Redownload to download every song again without replacing existing files ([docs/PLAYLIST_FIXES.md](docs/PLAYLIST_FIXES.md)). In Settings > Library you can also pick which parts go in saved file names (artist, song title, genre, playlist name) and their order with a live preview, add the playlist position at the start, middle or end of playlist file names or use a custom pattern, and the Downloads view shows a real time remaining estimate for active downloads ([docs/DOWNLOAD_NAMING_AND_ETA.md](docs/DOWNLOAD_NAMING_AND_ETA.md)). Choose Group downloads by in Settings > Library to save downloads in Artist, Genre, Album or Playlist folders, with clear Unknown buckets when a value is missing and correct artist, album and genre tags in saved files ([docs/DOWNLOAD_GROUPING_AND_METADATA.md](docs/DOWNLOAD_GROUPING_AND_METADATA.md)). See [docs/MP3_DOWNLOADS.md](docs/MP3_DOWNLOADS.md) for encoder details, packaging and licensing.
 
 ### Replay
 
@@ -154,7 +168,7 @@ Streaming and download quality, a 10-band equalizer, volume leveling and the out
 | Playlists, liked songs, listening history | ✅ |
 | Playlist export and import (.m3u8, JSON) | ✅ |
 | Local music library (MP3, M4A/AAC, FLAC, WAV, OGG, Opus) | ✅ |
-| Downloads for offline listening | ✅ |
+| Downloads for offline listening (M4A or MP3, tagged with cover art) | ✅ |
 | Listening statistics (Replay) | ✅ |
 | 10-band equalizer, volume leveling, output device picker | ✅ |
 | Crossfade, Automix, skip silence, playback speed, sleep timer | ✅ |
@@ -258,7 +272,7 @@ Yes. Import up to 200 folders and ByTune plays MP3, M4A/AAC, FLAC, WAV, OGG and 
 
 **Can I save songs for offline listening?**
 
-Yes. Downloaded songs play offline from the file, with your choice of folder and quality.
+Yes. Save songs as M4A (default) or MP3, with your choice of folder, download quality and MP3 bitrate. ByTune writes the title, artist, album, track number, year and cover art into the file, and plays downloaded songs offline from the file. MP3 is converted inside ByTune by a bundled encoder; if conversion fails, the original M4A is kept and the app shows a clear error.
 
 **Where do I download ByTune?**
 
@@ -268,7 +282,7 @@ From [bytune.space/download](https://bytune.space/download) or this repository's
 
 **Application** — Electron · React 18 · TypeScript · Tailwind CSS · Zustand
 
-**Streaming & audio** — youtubei.js (YouTube Music / InnerTube) · bgutils-js (BotGuard PO tokens) · music-metadata (local files)
+**Streaming & audio**: youtubei.js (YouTube Music / InnerTube) · bgutils-js (BotGuard PO tokens) · music-metadata (local files) · FFmpeg with libmp3lame (bundled MP3 encoder)
 
 **Sync and Rooms (optional sign-in)** — Google sign-in with the Drive API's hidden app folder (library sync), Supabase (Rooms, and ByTune accounts until they close)
 
@@ -408,7 +422,7 @@ Want to help? [CONTRIBUTING.md](CONTRIBUTING.md) has the setup, tests and pull-r
 
 ## License
 
-Copyright © 2026 Rishiteja Thabeti. ByTune is licensed under the **GNU GPL v3** (see [LICENSE](LICENSE)). Third-party code it includes, and its licenses, are listed in [NOTICE](NOTICE).
+Copyright © 2026 Rishiteja Thabeti. ByTune is licensed under the **GNU GPL v3** (see [LICENSE](LICENSE)). Third-party code and bundled binaries it includes, and their licenses, are listed in [NOTICE](NOTICE). Release packages bundle FFmpeg (built with libmp3lame) under GPLv3 for MP3 downloads; each binary ships with its license and credits files, and the exact versions, sources and SHA-256 checksums are documented in [docs/MP3_DOWNLOADS.md](docs/MP3_DOWNLOADS.md).
 
 The GPL covers ByTune's code, not its name or logo: forks and ports must use their own name and logo and say they're unofficial. Official downloads are only on [bytune.space](https://bytune.space) and this repository's [Releases](https://github.com/rishiteja21/ByTune/releases).
 

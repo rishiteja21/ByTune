@@ -5,7 +5,7 @@
  * cover as the pointer passes, and a saved song plays on click.
  */
 import type { CSSProperties } from "react";
-import { AlertCircle, Check, Clock3, Download, FolderOpen, Play, RotateCcw, Shuffle, X } from "lucide-react";
+import { AlertCircle, Check, Clock3, Download, FolderOpen, Play, RotateCcw, Shuffle, Trash2, X } from "lucide-react";
 import { downloadMenuItems } from "../lib/trackActions";
 import { useDrag } from "../lib/dnd";
 import { useLibrary, type DownloadItem } from "../stores/library";
@@ -13,13 +13,15 @@ import { usePlayer } from "../stores/player";
 import { useSettings } from "../stores/settings";
 import { tintHoverHandlers, useUI } from "../stores/ui";
 import { cancelDownload, startDownload } from "../lib/downloads";
+import { formatDownloadGainDb } from "../lib/download-format";
+import { formatEta } from "../lib/download-eta";
 import { collectionFacts } from "../lib/collection";
 import { fmtTime, shortTitle } from "../lib/format";
 import { upgradeArtwork } from "../lib/artwork";
 import { Artwork, EmptyState, IconBtn } from "../components/primitives";
 import { FitText } from "../components/FitText";
 import { CollectionHero, HERO_PLAY } from "../components/CollectionHero";
-import { HERO_ROUND } from "../components/PlaylistHero";
+import { HERO_PILL, HERO_ROUND } from "../components/PlaylistHero";
 import { PlayingLight, useRowLight } from "../components/RowLight";
 import type { Track } from "../types";
 
@@ -34,7 +36,7 @@ function DownloadCover({ item }: { item: DownloadItem }) {
           {item.track.thumb && (
             <span aria-hidden className="dl-fill" style={{ backgroundImage: `url(${JSON.stringify(upgradeArtwork(item.track.thumb))})` }} />
           )}
-          <span className="dl-pct">{pct}%</span>
+          <span className="dl-pct">{item.stage === "converting" && item.total <= 0 ? "MP3" : `${pct}%`}</span>
         </>
       )}
       {item.status === "done" && (
@@ -57,10 +59,35 @@ function DownloadCover({ item }: { item: DownloadItem }) {
 }
 
 function StatusText({ item }: { item: DownloadItem }) {
-  if (item.status === "downloading") return <span className="text-accent">Downloading · {Math.round(item.progress * 100)}%</span>;
+  if (item.status === "downloading") {
+    if (item.stage === "converting") {
+      // Show a non-zero gain so the MP3 being written makes clear it gets that change.
+      const gain = item.gainDb ? ` (${formatDownloadGainDb(item.gainDb)})` : "";
+      return (
+        <span className="text-accent">
+          Converting to MP3{gain}{item.total > 0 ? ` · ${Math.round(item.progress * 100)}%` : "..."}
+        </span>
+      );
+    }
+    const pct = Math.round(item.progress * 100);
+    const eta = item.total > 0 && item.progress < 1 ? formatEta(item.etaSeconds) : null;
+    return (
+      <span className="text-accent">
+        Downloading · {pct}%{eta ? ` · ${eta}` : ""}
+      </span>
+    );
+  }
   if (item.status === "queued") return <span className="text-ink-dim">Waiting to download</span>;
   if (item.status === "failed") return <span className="text-red-400">Couldn't download</span>;
-  return <span className="text-ink-faint">Saved</span>;
+  if (item.warning) {
+    return (
+      <span className="text-amber-400" title={item.warning}>
+        {item.warning}
+      </span>
+    );
+  }
+  const gain = item.format === "mp3" && item.gainDb ? ` · ${formatDownloadGainDb(item.gainDb)} gain` : "";
+  return <span className="text-ink-faint">Saved{gain}</span>;
 }
 
 /** One download: a drag source like every other list row; a saved one plays on click. */
@@ -105,7 +132,7 @@ function DownloadRow({
         <FitText text={shortTitle(item.track.title)} full={item.track.title} className="text-[16px] font-semibold tracking-[-0.2px] text-ink-hi" />
         <FitText text={item.track.artist} className="text-[14px] text-ink-dim mt-0.5" />
       </div>
-      <div className="w-44 shrink-0 text-[13px] tabular-nums">
+      <div className="w-56 shrink-0 text-[13px] tabular-nums whitespace-nowrap">
         <StatusText item={item} />
       </div>
       {/* While a song is on the way, Cancel stays in reach; otherwise the actions show on hover. */}
@@ -116,7 +143,21 @@ function DownloadRow({
         }`}
       >
         {item.status === "failed" && (
-          <IconBtn icon={RotateCcw} title="Retry download" onClick={() => void startDownload(item.track)} size="sm" />
+          <IconBtn
+            icon={RotateCcw}
+            title="Retry download"
+            onClick={() =>
+              void startDownload(item.track, undefined, {
+                format: item.format,
+                mp3Quality: item.mp3Quality,
+                gainDb: item.gainDb,
+                playlistFolder: item.playlistFolder,
+                playlistIndex: item.playlistIndex,
+                playlistTotal: item.playlistTotal,
+              })
+            }
+            size="sm"
+          />
         )}
         {busy && <IconBtn icon={X} title="Cancel download" danger onClick={() => cancelDownload(item.track.id)} size="sm" />}
         {item.status === "done" && item.path && (
@@ -165,6 +206,20 @@ export function DownloadsView() {
     }
   };
 
+  const confirmClearAll = (): void => {
+    useUI.getState().openDialog({
+      title: "Clear all downloads?",
+      body: "This clears the list of downloads. Files already saved on your computer stay on disk. Unfinished downloads stop and their temporary files are removed.",
+      confirmLabel: "Clear all",
+      danger: true,
+      onConfirm: () => {
+        const ids = Object.keys(useLibrary.getState().downloads);
+        for (const id of ids) cancelDownload(id);
+        useLibrary.getState().clearDownloads();
+      },
+    });
+  };
+
   return (
     <div className="pb-14">
       <CollectionHero
@@ -197,6 +252,12 @@ export function DownloadsView() {
         <button type="button" className={HERO_ROUND} aria-label="Open the downloads folder" title="Open folder" onClick={openFolder}>
           <FolderOpen className="w-5 h-5" />
         </button>
+        {items.length > 0 && (
+          <button type="button" className={HERO_PILL} aria-label="Clear all downloads" title="Clear all downloads" onClick={confirmClearAll}>
+            <Trash2 className="w-4 h-4" />
+            Clear all
+          </button>
+        )}
       </CollectionHero>
 
       {items.length === 0 ? (
@@ -215,7 +276,7 @@ export function DownloadsView() {
               key={item.track.id}
               item={item}
               onPlay={item.status === "done" ? () => play(saved.findIndex((t) => t.id === item.track.id)) : undefined}
-              onOpenMenu={(x, y) => openContextMenu(x, y, downloadMenuItems(item.track, item.path))}
+              onOpenMenu={(x, y) => openContextMenu(x, y, downloadMenuItems(item.track, item.path, item))}
               onRemove={removeDownload}
               onHover={rowLight.hover}
             />

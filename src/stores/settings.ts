@@ -3,7 +3,37 @@ import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 import { storage } from "../lib/persist";
 import type { MatchLanguage } from "../../electron/track-match";
+import {
+  DEFAULT_DOWNLOAD_FORMAT,
+  DEFAULT_DOWNLOAD_GAIN_DB,
+  DEFAULT_MP3_QUALITY,
+  normalizeDownloadFormat,
+  normalizeDownloadGainDb,
+  normalizeMp3Quality,
+  type DownloadFormat,
+  type Mp3Quality,
+} from "../lib/download-format";
 
+export type { DownloadFormat, Mp3Quality } from "../lib/download-format";
+import {
+  DEFAULT_DOWNLOAD_NAME_PARTS,
+  DEFAULT_PLAYLIST_NUMBER_MODE,
+  DEFAULT_PLAYLIST_NUMBER_PATTERN,
+  normalizeDownloadNameParts,
+  normalizePlaylistNumberMode,
+  normalizePlaylistNumberPattern,
+  type DownloadNamePart,
+  type PlaylistNumberMode,
+} from "../lib/download-filenames";
+
+export type { DownloadNamePart, PlaylistNumberMode } from "../lib/download-filenames";
+import {
+  DEFAULT_DOWNLOAD_GROUPING,
+  normalizeDownloadGrouping,
+  type DownloadGrouping,
+} from "../lib/download-folders";
+
+export type { DownloadGrouping } from "../lib/download-folders";
 export type StreamQuality = "low" | "medium" | "high" | "lossless";
 export type DownloadQuality = "standard" | "high" | "lossless";
 
@@ -41,6 +71,22 @@ interface SettingsState {
   /* Downloads */
   downloadDir: string | null;
   downloadQuality: DownloadQuality;
+  /** File type for new downloads: M4A (the default) or MP3 transcoded inside ByTune. */
+  downloadFormat: DownloadFormat;
+  /** Output quality for MP3 downloads. */
+  mp3Quality: Mp3Quality;
+  /** Volume change in dB applied to saved MP3 files only (-12..+12, 0 = original level). Playback is not affected. */
+  downloadGainDb: number;
+  /** Save playlist downloads in a folder named after the playlist inside the download folder. */
+  downloadPlaylistFolders: boolean;
+  /** Group downloads in folders by artist, genre, album or playlist. Off by default. */
+  downloadGrouping: DownloadGrouping;
+  /** Which parts go in a saved file name, in order. The default keeps `Artist - Title`. */
+  downloadNameParts: DownloadNamePart[];
+  /** Where a playlist track number goes in a playlist file name. Off by default. */
+  playlistNumberMode: PlaylistNumberMode;
+  /** Custom pattern for playlist track numbers: tokens {number}, {artist}, {title}, {genre}, {playlist}. */
+  playlistNumberPattern: string;
   exportDownloads: boolean;
 
   /* Playback */
@@ -99,6 +145,14 @@ interface SettingsState {
 
   setDownloadDir(dir: string | null): void;
   setDownloadQuality(q: DownloadQuality): void;
+  setDownloadFormat(format: DownloadFormat): void;
+  setMp3Quality(quality: Mp3Quality): void;
+  setDownloadGainDb(gainDb: number): void;
+  setDownloadPlaylistFolders(v: boolean): void;
+  setDownloadGrouping(v: DownloadGrouping): void;
+  setDownloadNameParts(parts: DownloadNamePart[]): void;
+  setPlaylistNumberMode(mode: PlaylistNumberMode): void;
+  setPlaylistNumberPattern(pattern: string): void;
   setExportDownloads(v: boolean): void;
   setStreamingQuality(q: StreamQuality): void;
   setCrossfadeSeconds(v: number): void;
@@ -139,6 +193,14 @@ export const useSettings = create<SettingsState>()(
     (set) => ({
       downloadDir: null,
       downloadQuality: "lossless",
+      downloadFormat: DEFAULT_DOWNLOAD_FORMAT,
+      mp3Quality: DEFAULT_MP3_QUALITY,
+      downloadGainDb: DEFAULT_DOWNLOAD_GAIN_DB,
+      downloadPlaylistFolders: false,
+      downloadGrouping: DEFAULT_DOWNLOAD_GROUPING,
+      downloadNameParts: [...DEFAULT_DOWNLOAD_NAME_PARTS],
+      playlistNumberMode: DEFAULT_PLAYLIST_NUMBER_MODE,
+      playlistNumberPattern: DEFAULT_PLAYLIST_NUMBER_PATTERN,
       exportDownloads: false,
 
       streamingQuality: "high",
@@ -180,6 +242,14 @@ export const useSettings = create<SettingsState>()(
 
       setDownloadDir: (downloadDir) => set({ downloadDir }),
       setDownloadQuality: (downloadQuality) => set({ downloadQuality }),
+      setDownloadFormat: (downloadFormat) => set({ downloadFormat: normalizeDownloadFormat(downloadFormat) }),
+      setMp3Quality: (mp3Quality) => set({ mp3Quality: normalizeMp3Quality(mp3Quality) }),
+      setDownloadGainDb: (downloadGainDb) => set({ downloadGainDb: normalizeDownloadGainDb(downloadGainDb) }),
+      setDownloadPlaylistFolders: (downloadPlaylistFolders) => set({ downloadPlaylistFolders: downloadPlaylistFolders === true }),
+      setDownloadGrouping: (downloadGrouping) => set({ downloadGrouping: normalizeDownloadGrouping(downloadGrouping) }),
+      setDownloadNameParts: (downloadNameParts) => set({ downloadNameParts: normalizeDownloadNameParts(downloadNameParts) }),
+      setPlaylistNumberMode: (playlistNumberMode) => set({ playlistNumberMode: normalizePlaylistNumberMode(playlistNumberMode) }),
+      setPlaylistNumberPattern: (playlistNumberPattern) => set({ playlistNumberPattern: normalizePlaylistNumberPattern(playlistNumberPattern) }),
       setExportDownloads: (exportDownloads) => set({ exportDownloads }),
       setStreamingQuality: (streamingQuality) => set({ streamingQuality }),
       setCrossfadeSeconds: (crossfadeSeconds) => set({ crossfadeSeconds }),

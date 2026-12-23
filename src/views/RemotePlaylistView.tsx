@@ -5,11 +5,11 @@
  * the playlist's own numbered track rows.
  */
 import { useEffect, useState } from "react";
-import { MoreHorizontal, Play, Shuffle } from "lucide-react";
+import { MoreHorizontal, Play, RotateCcw, Shuffle } from "lucide-react";
 import { Artwork, EqBars, ErrorState, ExplicitBadge, HeroSkeleton, ListSkeleton } from "../components/primitives";
 import { HERO_PILL, HERO_ROUND, PlaylistHero } from "../components/PlaylistHero";
 import { trackMenuItems } from "../lib/trackActions";
-import { downloadAll } from "../lib/downloads";
+import { allTracksDownloaded, downloadAll } from "../lib/downloads";
 import { copyLink, youtubePlaylistLink } from "../lib/playlistShare";
 import { useDrag } from "../lib/dnd";
 import { fmtTime, shortTitle } from "../lib/format";
@@ -24,11 +24,13 @@ function PlaylistTrackRow({
   index,
   numbered,
   queue,
+  playlistName,
 }: {
   song: Track;
   index: number;
   numbered: boolean;
   queue: Track[];
+  playlistName: string;
 }) {
   const playQueue = usePlayer((s) => s.playQueue);
   const openContextMenu = useUI((s) => s.openContextMenu);
@@ -36,7 +38,7 @@ function PlaylistTrackRow({
   const drag = useDrag({ track: song });
   const state = useTrackPlayback(song.id);
   const openMenu = (x: number, y: number): void => {
-    openContextMenu(x, y, trackMenuItems(song));
+    openContextMenu(x, y, trackMenuItems(song, playlistName));
   };
   return (
     <div
@@ -172,7 +174,9 @@ export function RemotePlaylistView({ playlistId }: { playlistId: string }) {
                   toast("Playlist added to queue");
                 },
               },
-              { label: "Download all", action: () => downloadAll(tracks, "this playlist") },
+              allTracksDownloaded(tracks)
+                ? { label: "Redownload", icon: RotateCcw, action: () => downloadAll(tracks, "this playlist", page.title, { again: true }) }
+                : { label: "Download all", action: () => downloadAll(tracks, "this playlist", page.title) },
               { label: "Copy link", action: () => copyLink(youtubePlaylistLink(playlistId)) },
             ])
           }
@@ -189,7 +193,7 @@ export function RemotePlaylistView({ playlistId }: { playlistId: string }) {
           <div>
             {tracks.map((song, i) => (
               <div key={`${song.id}-${i}`}>
-                <PlaylistTrackRow song={song} index={i} numbered queue={tracks} />
+                <PlaylistTrackRow song={song} index={i} numbered queue={tracks} playlistName={page.title} />
                 {i < tracks.length - 1 && <div className="h-px bg-ink-hi/[0.05] ml-[112px] mr-3" />}
               </div>
             ))}

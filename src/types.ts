@@ -8,6 +8,12 @@ export interface Track {
   artistId?: string;
   album?: string;
   albumId?: string;
+  /** genre when the track source lists one */
+  genre?: string;
+  /** track number on its album, when YouTube Music lists one (1-based) */
+  trackNumber?: number;
+  /** release year (4 digits), when the album page states one */
+  year?: string;
   /** duration in seconds (0 = unknown) */
   duration: number;
   /** best available thumbnail url */

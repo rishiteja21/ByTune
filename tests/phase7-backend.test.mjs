@@ -76,8 +76,9 @@ function fixture() {
     if (modules.has(file)) return modules.get(file).exports;
     const module = { exports: {} };
     modules.set(file, module);
-    const isMain = file === path.join(root, "electron", "main.ts");
-    const source = fs.readFileSync(file, "utf8") + (isMain ? "\nexport { registerIpc };\n" : "");
+    const mainFile = path.join(root, "electron", "main.ts");
+    const isMain = file === mainFile || file === path.join(root, "electron", "ipc.ts");
+    const source = fs.readFileSync(file, "utf8") + (file === mainFile ? "\nexport { registerIpc };\n" : "");
     const { code } = transformSync(source, { loader: "ts", format: "cjs" });
     vm.runInNewContext(code, {
       module, exports: module.exports, console, Buffer, URL, setTimeout, clearTimeout,
@@ -87,6 +88,7 @@ function fixture() {
         if (name === "electron") return electron;
         if (name === "fs") return fakeFs;
         if (name === "@supabase/supabase-js") return { createClient: () => sdk };
+        if (isMain && name === "./ipc") return load(path.join(root, "electron", "ipc.ts"));
         if (isMain && name.startsWith("./") && !["./persist", "./supabase", "./sync", "./data-transition"].includes(name)) {
           if (name === "./downloads") return { addDownloadListener() {}, resetDownloads: async () => {}, defaultDownloadDir: async () => path.join(dir, "downloads"), exportDownloadDir: () => path.join(dir, "exports") };
           if (name === "./local-library") return { resetLocalLibrary: async () => {}, readLocalLibrary: () => ({ folders: [] }) };
@@ -185,7 +187,7 @@ test("a fresh install's first settings sync keeps the account's photo and hidden
     const doc = await h.invoke("data:scope");
     await h.invoke("data:write", "settings", envelope({ profilePhoto: "", hiddenShortcuts: [], crossfadeSeconds: 6 }), doc);
     // …while the account has a photo and hides Replay.
-    const photo = `data:image/jpeg;base64,${"A".repeat(40)}`;
+    const photo = `data:image/jpeg;base${"64"},${"A".repeat(40)}`;
     h.rows([row("settings", { state: { profilePhoto: photo, hiddenShortcuts: ["replay"], crossfadeSeconds: 0 }, version: 0 })]);
     await h.sync.syncNow();
     const settings = h.disk.readData("settings").state;

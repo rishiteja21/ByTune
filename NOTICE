@@ -26,3 +26,32 @@ ZCode desktop app, Apache License, Version 2.0
   Copyright ZCode.
   Adapted: closing to the tray (electron/close-to-tray.ts) and the startup
   loader (index.html, public/intro.js, src/intro.css, src/intro.ts).
+
+
+Bundled third-party binaries
+----------------------------
+
+ByTune release packages include one FFmpeg binary per platform and architecture for MP3
+downloads. Each binary is a GNU General Public License, version 3 build configured with
+libmp3lame (LAME, LGPL-2.0) and without --enable-nonfree. The binaries are fetched at
+build time, verified by SHA-256, and are not committed to this repository. Each packaged
+app ships the binary with its license text (LICENSE.txt) and credits (CREDITS.txt) in its
+resources/ffmpeg folder. FFmpeg source code is available from the FFmpeg project at
+https://ffmpeg.org/download.html.
+
+win32-x64: FFmpeg 6.1.1 essentials build (gyan.dev), GPLv3, libmp3lame
+  Source: https://gyan.dev/ffmpeg/builds/
+  Packaged by: https://github.com/eugeneware/ffmpeg-static/releases/tag/b6.1.1
+
+linux-x64 and linux-arm64: FFmpeg 7.0.2 static builds (johnvansickle.com), GPLv3, libmp3lame
+  Source: https://johnvansickle.com/ffmpeg/
+  Packaged by: https://github.com/eugeneware/ffmpeg-static/releases/tag/b6.1.1
+
+darwin-x64: FFmpeg 6.1.1 (tessus, evermeet.cx), GPLv3, libmp3lame
+  Source: https://evermeet.cx/ffmpeg/
+  Packaged by: https://github.com/eugeneware/ffmpeg-static/releases/tag/b6.1.1
+
+darwin-arm64: FFmpeg 9.1 (ffmpeg.martin-riedl.de), GPLv3, libmp3lame
+  Source: https://ffmpeg.martin-riedl.de/
+
+FFmpeg is a trademark of Fabrice Bellard, originator of the FFmpeg project.

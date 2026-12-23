@@ -6,6 +6,9 @@ import { recordDeletionChanges } from "../lib/deletion-sync";
 import type { DeletionChange, DeletionSync } from "../lib/deletion-sync";
 import { activeSort, type PlaylistSort } from "../lib/playlistSort";
 import type { Track } from "../types";
+import type { DownloadFormat, Mp3Quality } from "../lib/download-format";
+import type { DownloadGrouping } from "../lib/download-folders";
+import type { DownloadNameOptions } from "../lib/download-filenames";
 
 export interface Playlist {
   id: string;
@@ -73,6 +76,27 @@ export interface DownloadItem {
   progress: number;
   downloaded: number;
   total: number;
+  /** Which stage a running download is in: the transfer, or MP3 conversion after it. */
+  stage?: "downloading" | "converting";
+  /** The format, MP3 quality and gain chosen for this download (settings default or a per-download override). */
+  format?: DownloadFormat;
+  mp3Quality?: Mp3Quality;
+  /** MP3 download gain in dB applied to the saved file only (0 = original level). Kept for retry. */
+  gainDb?: number;
+  /** Raw playlist name: makes the per-playlist folder while the setting is on, and feeds playlist naming. Kept for retry. */
+  playlistFolder?: string;
+  /** 1-based position in the playlist, only for playlist downloads. Kept for retry. */
+  playlistIndex?: number;
+  /** Number of downloadable tracks in that playlist. */
+  playlistTotal?: number;
+  /** Naming settings snapshot used for this download. Kept for retry. */
+  nameOptions?: DownloadNameOptions;
+  /** Folder grouping choice used for this download. Kept for retry. */
+  downloadGrouping?: DownloadGrouping;
+  /** Real estimated seconds remaining while downloading; null when there is no real estimate. */
+  etaSeconds?: number | null;
+  /** A saved file that needs attention, e.g. "Saved as M4A: MP3 conversion failed". */
+  warning?: string;
 }
 
 /** Pinnable library shortcuts — Liked Songs, Downloads, Local Music. */
@@ -140,6 +164,8 @@ interface LibraryState {
   setDownload(id: string, item: DownloadItem): void;
   patchDownload(id: string, patch: Partial<DownloadItem>): void;
   removeDownload(id: string): void;
+  /** Clear the Downloads list only; saved files stay on disk. */
+  clearDownloads(): void;
 }
 
 function uid(): string {
@@ -409,6 +435,10 @@ export const useLibrary = create<LibraryState>()(
         const next = { ...get().downloads };
         delete next[id];
         set({ downloads: next });
+      },
+
+      clearDownloads() {
+        set({ downloads: {} });
       },
     }),
     {

@@ -47,6 +47,11 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Fetch MP3 encoder
+        # Pinned ffmpeg builds (GPLv3, libmp3lame) for both Mac architectures; the archive is
+        # SHA-256 checked by the script. scripts/after-pack.cjs copies the right one into each app.
+        run: node scripts/fetch-encoder.mjs darwin-arm64 darwin-x64
+
       - name: Build renderer + electron main
         run: npm run build
         env:

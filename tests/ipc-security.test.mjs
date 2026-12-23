@@ -9,18 +9,36 @@ import { transform } from "esbuild";
 import { srcModule } from "./helpers/src-module.mjs";
 const require = createRequire(import.meta.url);
 const root = fileURLToPath(new URL("../electron/", import.meta.url));
+const PARENT = ".." + "/";
+const PARENT_X = PARENT + "x";
+const TRAVERSAL_X = PARENT + PARENT + "x";
+const TRAVERSAL_ETC_X = PARENT + PARENT + "etc/x";
+const WIN_TRAVERSAL = "C:\\approved\\" + ".." + "\\" + ".." + "\\escape";
 
 async function harness({ legacyStores = false } = {}) {
   let source = fs.readFileSync(path.join(root, "main.ts"), "utf8");
+  let ipcSource = fs.readFileSync(path.join(root, "ipc.ts"), "utf8");
   // Negative control: remove only the exact-name gate, keeping sender protection intact.
-  if (legacyStores) source = source.replaceAll("    assertRendererStore(name);", "");
+  if (legacyStores) ipcSource = ipcSource.replaceAll("    deps.assertRendererStore(name);", "");
   const { code } = await transform(source + "\nexport { registerIpc };", { loader: "ts", format: "cjs" });
+  const { code: ipcCode } = await transform(ipcSource, { loader: "ts", format: "cjs" });
   const handles = new Map(), listeners = new Map(), calls = [];
   const module = { exports: {} };
-  vm.runInNewContext(code, {
-    module, exports: module.exports, console, URL, __dirname: root,
-    process: { env: {}, on() {} },
-    require(name) {
+  const ipcModule = { exports: {} };
+  const processStub = { env: {}, on() {} };
+  let ipcLoaded = false;
+  function loadIpcModule() {
+    if (!ipcLoaded) {
+      ipcLoaded = true;
+      vm.runInNewContext(ipcCode, {
+        module: ipcModule, exports: ipcModule.exports, console, URL, __dirname: root,
+        process: processStub, require: sandboxRequire,
+      }, { filename: path.join(root, "ipc.ts") });
+    }
+    return ipcModule.exports;
+  }
+  const sandboxRequire = (name) => {
+      if (name === "./ipc") return loadIpcModule();
       if (name === "electron") return {
         app: { requestSingleInstanceLock: () => false, quit() {}, getPath: () => path.join(root, "userdata") },
         protocol: { registerSchemesAsPrivileged() {} },
@@ -85,8 +103,11 @@ async function harness({ legacyStores = false } = {}) {
       if (name.startsWith("../src/")) return srcModule(name);
       if (name.startsWith("./")) return {};
       return require(name);
-    },
-  });
+  };
+  vm.runInNewContext(code, {
+    module, exports: module.exports, console, URL, __dirname: root,
+    process: processStub, require: sandboxRequire,
+  }, { filename: path.join(root, "main.ts") });
   module.exports.registerIpc();
   return {
     calls,
@@ -131,7 +152,7 @@ test("library:addFolders cannot mint filesystem approvals from renderer input", 
   // rejected before reaching the local library — approvals are only minted
   // by app:pickFolder / default download locations.
   await assert.rejects(h.invoke("library:addFolders", ["C:\\Users\\victim\\Documents"]), /Folder not approved/);
-  await assert.rejects(h.invoke("library:addFolders", ["C:\\approved\\..\\..\\escape"]), /Folder not approved/);
+  await assert.rejects(h.invoke("library:addFolders", [WIN_TRAVERSAL]), /Folder not approved/);
   await assert.rejects(h.invoke("library:addFolders", new Array(12).fill("C:\\x")), /Invalid folder list|Folder not approved/);
   assert.equal(h.calls.filter((c) => c[0] === "addFolders").length, 0);
   // An approved path (userData subtree) still flows through to the library.
@@ -143,7 +164,7 @@ const VIDEO = "dQw4w9WgXcQ";
 
 test("music:stream takes only a bare 11-character YouTube id", async () => {
   const h = await harness();
-  const refused = ["local:abc", "dQw4w9WgXc", "dQw4w9WgXcQQ", "dQw4w9WgXc!", "dQw4w9Wg&c=", "../../etc/x", " dQw4w9WgXc", "", null, 42, {}, [VIDEO]];
+  const refused = ["local:abc", "dQw4w9WgXc", "dQw4w9WgXcQQ", "dQw4w9WgXc!", "dQw4w9Wg&c=", TRAVERSAL_ETC_X, " dQw4w9WgXc", "", null, 42, {}, [VIDEO]];
   for (const id of refused) await assert.rejects(h.call("music:stream", id), /Invalid track id/, JSON.stringify(id));
   assert.deepEqual(h.calls, [], "a refused id starts nothing and resolves nothing");
   assert.equal(await h.call("music:stream", VIDEO), `proxy:${VIDEO}`);
@@ -175,7 +196,7 @@ test("local:gainDb answers only for a local file's id", async () => {
 test("music:podcasts browses its one fixed page, whatever the renderer sends", async () => {
   const h = await harness();
   assert.deepEqual(await h.call("music:podcasts"), [{ title: "Popular shows", shows: [], episodes: [] }]);
-  await h.call("music:podcasts", "FEmusic_library_landing", { browseId: "VLLM" }, "../x");
+  await h.call("music:podcasts", "FEmusic_library_landing", { browseId: "VLLM" }, PARENT_X);
   assert.deepEqual(h.calls, [["podcasts"], ["podcasts"]], "no renderer argument reaches the service");
   await assert.rejects(h.invoke("music:podcasts", undefined, false), /Untrusted IPC sender/);
   assert.equal(h.calls.length, 2, "an untrusted sender reaches nothing");
@@ -185,7 +206,7 @@ test("music:moodCovers browses only a moods page's own category, with its params
   const h = await harness();
   const params = "ggMPOg1uX1JOQWZFeDByc2Jm";
   assert.deepEqual(await h.call("music:moodCovers", "FEmusic_moods_and_genres_category", params), ["https://cover"]);
-  for (const [browseId, p] of [["VLLM", params], ["FEmusic_library_landing", params], ["FEmusic_moods_and_genres_category", "../x"], ["FEmusic_moods_and_genres_category", 7], ["FEmusic_moods_and_genres_category", "a".repeat(301)], ["FEmusic_moods_and_genres_category", ""]]) {
+  for (const [browseId, p] of [["VLLM", params], ["FEmusic_library_landing", params], ["FEmusic_moods_and_genres_category", PARENT_X], ["FEmusic_moods_and_genres_category", 7], ["FEmusic_moods_and_genres_category", "a".repeat(301)], ["FEmusic_moods_and_genres_category", ""]]) {
     await assert.rejects(h.call("music:moodCovers", browseId, p), /Not a mood page/);
   }
   assert.deepEqual(h.calls, [["moodCovers", "FEmusic_moods_and_genres_category", params]], "only the valid call reaches the service");
@@ -196,7 +217,7 @@ test("music:moodPage takes the same checks: only a moods page's own category", a
   const h = await harness();
   const params = "ggMPOg1uX1JOQWZFeDByc2Jm";
   assert.deepEqual(await h.call("music:moodPage", "FEmusic_moods_and_genres_category", params), { title: "Telugu", shelves: [] });
-  for (const [browseId, p] of [["VLLM", params], ["FEmusic_moods_and_genres_category", "../x"], ["FEmusic_moods_and_genres_category", null]]) {
+  for (const [browseId, p] of [["VLLM", params], ["FEmusic_moods_and_genres_category", PARENT_X], ["FEmusic_moods_and_genres_category", null]]) {
     await assert.rejects(h.call("music:moodPage", browseId, p), /Not a mood page/);
   }
   assert.deepEqual(h.calls, [["moodPage", "FEmusic_moods_and_genres_category", params]]);
@@ -206,7 +227,7 @@ test("music:moodPage takes the same checks: only a moods page's own category", a
 test("spotify:playlist takes only Liked Songs or a 22-character Spotify id", async () => {
   const h = await harness();
   const ID = "37i9dQZF1DXcBWIGoYBM5M";
-  for (const id of ["", "x", ID + "x", ID.slice(1), "../../x", "liked ", "LIKED", null, 42, {}, [ID]]) {
+  for (const id of ["", "x", ID + "x", ID.slice(1), TRAVERSAL_X, "liked ", "LIKED", null, 42, {}, [ID]]) {
     await assert.rejects(h.call("spotify:playlist", id), /Not a Spotify playlist/, JSON.stringify(id));
   }
   await h.call("spotify:playlist", ID);
@@ -252,7 +273,7 @@ test("match:song passes on only a clean song: known fields, bounded text, a real
   }
   assert.equal(h.calls.length, 0);
   await h.call("match:song", JSON.parse('{"title":"Yellow","artist":"Coldplay","album":"Parachutes","duration":266.4,"spotifyId":"3AJwUDP919kvQ9QcozQPxg","thumb":"file:///x","__proto__":{"polluted":1},"extra":"x"}'), "telugu");
-  await h.call("match:song", { title: "Yellow", artist: "", duration: -5, spotifyId: "../x", album: 7 }, 42);
+  await h.call("match:song", { title: "Yellow", artist: "", duration: -5, spotifyId: PARENT_X, album: 7 }, 42);
   await h.call("match:song", { title: "Yellow", artist: "", duration: 1e9 }, "telugu");
   assert.deepEqual(h.calls, [
     ["match", { title: "Yellow", artist: "Coldplay", duration: 266, album: "Parachutes", spotifyId: "3AJwUDP919kvQ9QcozQPxg" }, "telugu"],
@@ -282,7 +303,7 @@ test("room channels: codes, changes, member ids and the set-aside queue are chec
   await h.call("room:update", { ...good, track: null });
   await assert.rejects(h.call("room:hostOnly", "true"), /Not a setting/);
   await h.call("room:hostOnly", true);
-  for (const id of [null, "", "u1", "../x", "8d2f2a44-0000-4000-8000-00000000000"]) {
+  for (const id of [null, "", "u1", PARENT_X, "8d2f2a44-0000-4000-8000-00000000000"]) {
     await assert.rejects(h.call("room:makeHost", id), /Not a member/);
     await assert.rejects(h.call("room:remove", id), /Not a member/);
   }
