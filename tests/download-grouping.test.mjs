@@ -148,7 +148,7 @@ test("cloud payload validation keeps a valid downloadGrouping and strips anythin
                   : name === "artwork"
                     ? "export function artworkUrlOk() { return true; }"
                     : name === "backup-transfer"
-                      ? "export const eqGainsOk = () => false; export const eqPresetsOk = () => false; export const hiddenShortcutsOk = () => false; export const matchLanguageOk = () => false; export const profilePhotoOk = () => false; export const downloadNamePartsOk = () => false; export const playlistNumberModeOk = () => false; export const playlistNumberPatternOk = () => false; export const downloadGroupingOk = (v) => ['off','artist','genre','album','playlist'].includes(v);"
+                      ? "export const eqGainsOk = () => false; export const eqPresetsOk = () => false; export const hiddenShortcutsOk = () => false; export const matchLanguageOk = () => false; export const profilePhotoOk = () => false; export const downloadNamePartsOk = () => false; export const playlistNumberModeOk = () => false; export const playlistNumberPatternOk = () => false; export const downloadGroupingOk = (v) => ['off','artist','genre','album','playlist'].includes(v); export const downloadGainOk = (v) => typeof v === 'number' && Number.isInteger(v) && v >= -12 && v <= 12;"
                       : "module.exports = {};";
             return { contents, loader: "js" };
           });

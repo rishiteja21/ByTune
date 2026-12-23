@@ -78,9 +78,11 @@ export interface DownloadItem {
   total: number;
   /** Which stage a running download is in: the transfer, or MP3 conversion after it. */
   stage?: "downloading" | "converting";
-  /** The format and MP3 quality chosen for this download (settings default or a per-download override). */
+  /** The format, MP3 quality and gain chosen for this download (settings default or a per-download override). */
   format?: DownloadFormat;
   mp3Quality?: Mp3Quality;
+  /** MP3 download gain in dB applied to the saved file only (0 = original level). Kept for retry. */
+  gainDb?: number;
   /** Raw playlist name: makes the per-playlist folder while the setting is on, and feeds playlist naming. Kept for retry. */
   playlistFolder?: string;
   /** 1-based position in the playlist, only for playlist downloads. Kept for retry. */

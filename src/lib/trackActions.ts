@@ -15,7 +15,7 @@ import {
   User,
 } from "lucide-react";
 import { downloadAll, startDownload } from "./downloads";
-import { MP3_QUALITIES, MP3_QUALITY_LABEL } from "./download-format";
+import { formatDownloadGainDb, MP3_QUALITIES, MP3_QUALITY_LABEL } from "./download-format";
 import type { DownloadItem } from "../stores/library";
 import { useSettings } from "../stores/settings";
 import { plural } from "./format";
@@ -127,6 +127,8 @@ export function trackMenuItems(track: Track, playlistName?: string): MenuItem[] 
     // A per-download format choice: the default above uses the settings, these pick one for this song only.
     if (!done) {
       const settings = useSettings.getState();
+      // The download gain changes the saved MP3 file only; show it here when set so the choice is clear.
+      const gainLabel = settings.downloadGainDb !== 0 ? `, ${formatDownloadGainDb(settings.downloadGainDb)} gain` : "";
       items.push({
         label: "Download as",
         icon: Download,
@@ -137,15 +139,15 @@ export function trackMenuItems(track: Track, playlistName?: string): MenuItem[] 
             action: () => void startDownload(track, undefined, { ...playlistChoice, format: "m4a" }),
           },
           {
-            label: `MP3 (${MP3_QUALITY_LABEL[settings.mp3Quality]})`,
+            label: `MP3 (${MP3_QUALITY_LABEL[settings.mp3Quality]}${gainLabel})`,
             checked: settings.downloadFormat === "mp3",
             action: () => void startDownload(track, undefined, { ...playlistChoice, format: "mp3" }),
           },
           { label: "MP3 bitrate", header: true, separatorBefore: true },
           ...MP3_QUALITIES.map((quality): MenuItem => ({
-            label: MP3_QUALITY_LABEL[quality],
+            label: `${MP3_QUALITY_LABEL[quality]}${gainLabel}`,
             checked: settings.downloadFormat === "mp3" && settings.mp3Quality === quality,
-                          action: () => void startDownload(track, undefined, { ...playlistChoice, format: "mp3", mp3Quality: quality }),
+            action: () => void startDownload(track, undefined, { ...playlistChoice, format: "mp3", mp3Quality: quality }),
           })),
         ],
       });
@@ -316,7 +318,7 @@ export function confirmClearHistory(): void {
   });
 }
 
-export function downloadMenuItems(track: Track, path: string | null, item?: Pick<DownloadItem, "format" | "mp3Quality" | "playlistFolder">): MenuItem[] {
+export function downloadMenuItems(track: Track, path: string | null, item?: Pick<DownloadItem, "format" | "mp3Quality" | "gainDb" | "playlistFolder">): MenuItem[] {
   return [
     {
       label: "Show in folder",
@@ -332,7 +334,9 @@ export function downloadMenuItems(track: Track, path: string | null, item?: Pick
         void startDownload(
           track,
           undefined,
-          item ? { format: item.format, mp3Quality: item.mp3Quality, playlistFolder: item.playlistFolder } : undefined
+          item
+            ? { format: item.format, mp3Quality: item.mp3Quality, gainDb: item.gainDb, playlistFolder: item.playlistFolder }
+            : undefined
         ),
     },
   ];

@@ -5,8 +5,10 @@ import { storage } from "../lib/persist";
 import type { MatchLanguage } from "../../electron/track-match";
 import {
   DEFAULT_DOWNLOAD_FORMAT,
+  DEFAULT_DOWNLOAD_GAIN_DB,
   DEFAULT_MP3_QUALITY,
   normalizeDownloadFormat,
+  normalizeDownloadGainDb,
   normalizeMp3Quality,
   type DownloadFormat,
   type Mp3Quality,
@@ -73,6 +75,8 @@ interface SettingsState {
   downloadFormat: DownloadFormat;
   /** Output quality for MP3 downloads. */
   mp3Quality: Mp3Quality;
+  /** Volume change in dB applied to saved MP3 files only (-12..+12, 0 = original level). Playback is not affected. */
+  downloadGainDb: number;
   /** Save playlist downloads in a folder named after the playlist inside the download folder. */
   downloadPlaylistFolders: boolean;
   /** Group downloads in folders by artist, genre, album or playlist. Off by default. */
@@ -143,6 +147,7 @@ interface SettingsState {
   setDownloadQuality(q: DownloadQuality): void;
   setDownloadFormat(format: DownloadFormat): void;
   setMp3Quality(quality: Mp3Quality): void;
+  setDownloadGainDb(gainDb: number): void;
   setDownloadPlaylistFolders(v: boolean): void;
   setDownloadGrouping(v: DownloadGrouping): void;
   setDownloadNameParts(parts: DownloadNamePart[]): void;
@@ -190,6 +195,7 @@ export const useSettings = create<SettingsState>()(
       downloadQuality: "lossless",
       downloadFormat: DEFAULT_DOWNLOAD_FORMAT,
       mp3Quality: DEFAULT_MP3_QUALITY,
+      downloadGainDb: DEFAULT_DOWNLOAD_GAIN_DB,
       downloadPlaylistFolders: false,
       downloadGrouping: DEFAULT_DOWNLOAD_GROUPING,
       downloadNameParts: [...DEFAULT_DOWNLOAD_NAME_PARTS],
@@ -238,6 +244,7 @@ export const useSettings = create<SettingsState>()(
       setDownloadQuality: (downloadQuality) => set({ downloadQuality }),
       setDownloadFormat: (downloadFormat) => set({ downloadFormat: normalizeDownloadFormat(downloadFormat) }),
       setMp3Quality: (mp3Quality) => set({ mp3Quality: normalizeMp3Quality(mp3Quality) }),
+      setDownloadGainDb: (downloadGainDb) => set({ downloadGainDb: normalizeDownloadGainDb(downloadGainDb) }),
       setDownloadPlaylistFolders: (downloadPlaylistFolders) => set({ downloadPlaylistFolders: downloadPlaylistFolders === true }),
       setDownloadGrouping: (downloadGrouping) => set({ downloadGrouping: normalizeDownloadGrouping(downloadGrouping) }),
       setDownloadNameParts: (downloadNameParts) => set({ downloadNameParts: normalizeDownloadNameParts(downloadNameParts) }),

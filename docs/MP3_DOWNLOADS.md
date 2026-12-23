@@ -11,6 +11,13 @@ PATH, never asks the user for one, and never downloads anything at runtime.
   stored locally with the other settings as `downloadFormat`.
 - **MP3 bitrate setting**: `128 kbps`, `192 kbps`, `256 kbps`, `320 kbps` (CBR), `VBR V0` and
   `VBR V2`, stored as `mp3Quality`. The default is `192 kbps` CBR.
+- **Download gain (MP3 only)**: `MP3 download gain` in Settings > Library (`downloadGainDb`):
+  whole decibels from `-12` to `+12`, default `0` (original level). The bundled encoder applies
+  it with `-af volume=<gain>dB` while it writes the MP3, so only the saved file is quieter or
+  louder. In-app playback and streaming volume do not change, and M4A downloads stay the same.
+  The chosen value shows beside the slider, in the `Download as` menu when it is not 0 dB, and on
+  the Downloads row (`Converting to MP3 (+6 dB)`, `Saved · +6 dB gain`). A boost can clip loud
+  songs; `0 dB` leaves the level untouched.
 - **Per-download choice**: the track right-click menu has a `Download as` submenu with M4A, the
   default MP3 choice, and each of the six MP3 bitrates. The original `Download` item still uses
   the saved settings. Local files still have no Download item.
@@ -26,7 +33,7 @@ PATH, never asks the user for one, and never downloads anything at runtime.
   downloaded original as a tagged M4A (or `.webm` when the resolver had no MP4 rendition),
   marks the row done with an amber `Saved as M4A: MP3 conversion failed` warning, and shows an
   error toast with the cleaned reason. The original file is never deleted on failure.
-- **Retry keeps the choice**: retrying a failed download reuses its format and bitrate.
+- **Retry keeps the choice**: retrying a failed download reuses its format, bitrate and gain.
 - **M4A downloads are unchanged** when format is M4A.
 - **Playlist folders**: when the `Playlist folders` setting is on in Settings > Library,
   `Download all` in a playlist saves M4A and MP3 files into a folder named after the playlist
@@ -37,9 +44,10 @@ PATH, never asks the user for one, and never downloads anything at runtime.
 
 ## Data flow
 
-1. Renderer: `startDownload(track, dir, choice)` in `src/lib/downloads.ts` picks the format and
-   bitrate (explicit choice, then failed row, then saved settings), creates or updates the
-   `DownloadItem` with `format`, `mp3Quality`, `playlistFolder` and `stage`, and calls the
+1. Renderer: `startDownload(track, dir, choice)` in `src/lib/downloads.ts` picks the format,
+   bitrate and download gain (explicit choice, then failed row, then saved settings), creates
+   or updates the `DownloadItem` with `format`, `mp3Quality`, `gainDb`, `playlistFolder` and
+   `stage`, and calls the
    preload bridge. When the `Playlist folders` setting is on, the playlist name is sent as the
    optional `playlistFolder` argument (see [PLAYLIST_FOLDERS.md](PLAYLIST_FOLDERS.md)).
 2. IPC: `download:start` in `electron/main.ts` validates the track and the two new arguments,
@@ -50,13 +58,14 @@ PATH, never asks the user for one, and never downloads anything at runtime.
    before.
 4. For `format === "mp3"`, the queue enters the `converting` phase and emits `{type:"converting"}`
    followed by `progress` events with `stage: "converting"`. It resolves the cover art, finds the
-   bundled encoder with `findEncoder`, and calls `transcodeToMp3`.
+   bundled encoder with `findEncoder`, and calls `transcodeToMp3` with the job's gain.
 5. Conversion reads directly from the downloaded original stream file (AAC in MP4, or WebM/Opus
    when that was the only rendition). It does not decode a tagged M4A, so there is one lossy
    generation and the original stays untouched for fallback.
 6. The encoder is a child process of the Electron main process with `shell: false`, an argument
    array, `-vn -sn -dn`, `-map_metadata -1`, `-write_id3v1 0`, `-f mp3`, and `libmp3lame`.
-   Metadata is never placed on the command line.
+   A non-zero gain adds `-af volume=<gain>dB` before the encoder options; at 0 dB no filter is
+   added. Metadata is never placed on the command line.
 7. ByTune writes the ID3v2.3 tag itself with `writeMp3Tags` (`electron/id3-tags.ts`), through a
    synced `.tagging` temp file and atomic rename. Frames: `TIT2` title, `TPE1` artist, `TALB`
    album, `TRCK` track number (when known), `TYER` four digit year (when known), and `APIC`
@@ -88,6 +97,15 @@ The IPC handler bounds them (`1..999` and a four digit year) before they can rea
 The shared definitions, labels, validation and normalization live in `src/lib/download-format.ts`
 and are used by the renderer, the main process, backup transfer validation
 (`electron/backup-transfer.ts`) and cloud payload validation (`electron/cloud-payload.ts`).
+
+### Gain mapping
+
+`downloadGainDb` is a whole number from `-12` to `+12`. `0` (the default) adds no filter, so an
+MP3 without a gain uses the same arguments as before. Any other value adds
+`-af volume=<gain>dB` (for example `volume=-6dB` or `volume=6dB`) on the output side of the
+conversion, after the input and before `-c:a libmp3lame`. The filter works in floating point;
+LAME writes the result to MP3, and a boost that pushes peaks past full scale clips. The gain
+never touches the source stream, playback, streaming or an M4A download.
 
 ## Encoder bundling and packaging
 
@@ -163,12 +181,13 @@ Existing protections are kept and the new input paths are tightened:
 - `download:start` accepts unknown values and rebuilds a clean track: id must match
   `^[A-Za-z0-9_-]{1,64}$` (it is the temp file name), title and artist are required and trimmed
   to 500 printable single line characters, duration is bounded, thumb must be http(s), album is
-  bounded, trackNumber and year are bounded, format must be `m4a` or `mp3`, and mp3Quality must
-  be one of the six known values. Folder approval still runs before queueing.
+  bounded, trackNumber and year are bounded, format must be `m4a` or `mp3`, mp3Quality must be
+  one of the six known values, and download gain must be a whole number from `-12` to `+12`.
+  Folder approval still runs before queueing.
 - Encoder execution uses `child_process.spawn` with `shell: false` and an argument array. Only
-  the validated quality flag, the temp input path and the temp output path ever reach ffmpeg.
-  File names and tags with spaces, quotes or shell syntax stay literal arguments, and metadata is
-  never passed on the command line.
+  the validated quality flag, the rounded and clamped gain value, the temp input path and the
+  temp output path ever reach ffmpeg. File names and tags with spaces, quotes or shell syntax
+  stay literal arguments, and metadata is never passed on the command line.
 - Tag writing enforces limits (8 MiB cover, 16 MiB total tag, 255 characters per text field),
   validates JPEG/PNG magic bytes, strips control characters and writes atomically.
 - Encoder errors are cleaned of control characters and capped at 300 characters before they
@@ -222,14 +241,18 @@ Automated tests added in this change:
   and cloud validation, renderer flow for converting stage and fallback with retry.
 - `tests/id3-tags.test.mjs`: ID3v2.3 frame layout, UTF-16 text, track and year bounds, cover
   detection, stripping old tags, atomic writing.
-- `tests/mp3-encode.test.mjs`: argument construction for all six qualities, hostile file names
-  stay literal arguments, no metadata on the command line, encoder path resolution and PATH
-  refusal, failure cleanup, cancellation, progress parsing, error sanitation, and live encode
-  checks with the real Linux x64 binary (bitrate, tags, cover read back with music-metadata).
-  Live tests skip cleanly when the encoder has not been fetched.
+- `tests/mp3-encode.test.mjs`: argument construction for all six qualities and the gain filter,
+  hostile file names stay literal arguments, no metadata on the command line, encoder path
+  resolution and PATH refusal, failure cleanup, cancellation, progress parsing, error
+  sanitation, and live encode checks with the real Linux x64 binary (bitrate, tags, cover read
+  back with music-metadata, and mean level at `-6`, `0` and `+6` dB that moves by 6 dB each
+  way). Live tests skip cleanly when the encoder has not been fetched.
 - `tests/mp3-download-fallback.test.mjs`: full MP3 download through the real queue with the
-  bundled encoder, failure fallback keeping the tagged M4A, missing encoder fallback, migration
-  of old download rows.
+  bundled encoder (including a `+6 dB` gain download compared with a `0 dB` download), failure
+  fallback keeping the tagged M4A, missing encoder fallback, migration of old download rows.
+- `tests/download-grouping-ipc.test.mjs`: `download:start` rejects invalid gain values and
+  forwards a valid gain to `enqueueDownload`. `tests/download-format.test.mjs` covers the gain
+  range, labels, backup and cloud validation, and retry keeping the row's gain.
 
 Verified on this Linux x64 VM with the fetched Linux x64 binary: CBR outputs measure 128, 192,
 256 and 320 kbps, V0 produces a larger file than V2, tags and cover read back with
@@ -256,9 +279,12 @@ Manual checks for the PR author or reviewer:
    it overrides the setting for that download.
 5. Rename a file to force a collision; confirm the numbering suffix still works.
 6. Cancel during conversion; confirm no `.part`, `.tmp.mp3` or `.tagging` file remains.
-7. Temporarily rename `vendor/ffmpeg/<target>` and try an MP3 download; confirm the app saves
+7. Set `MP3 download gain` to `-6 dB`, download a track as MP3 and confirm the saved file is
+   quieter than a `0 dB` download; try `+6 dB` and confirm it is louder. Confirm in-app playback
+   volume did not change. Reset the slider to `0 dB` when done.
+8. Temporarily rename `vendor/ffmpeg/<target>` and try an MP3 download; confirm the app saves
    the original M4A, shows the amber warning and shows the error toast with a clear reason.
-8. Package each target (Windows NSIS, macOS arm64 zip/dmg, macOS x64 zip/dmg, Linux AppImage/deb)
+9. Package each target (Windows NSIS, macOS arm64 zip/dmg, macOS x64 zip/dmg, Linux AppImage/deb)
    and confirm `resources/ffmpeg/ffmpeg(.exe)`, `LICENSE.txt` and `CREDITS.txt` are present and
    that MP3 conversion works in the installed app. On macOS, confirm `codesign --verify --deep
    --strict` passes.

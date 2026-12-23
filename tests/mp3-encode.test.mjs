@@ -199,11 +199,50 @@ test("transcodeToMp3 failures are clear, clean up output, and honor cancellation
   }
 });
 
+test("buildTranscodeArgs: download gain adds a volume filter only when it is not 0 dB", () => {
+  const plain = buildTranscodeArgs("/tmp/in.m4a", "/tmp/out.mp3", "192");
+  assert.equal(plain.includes("-af"), false, "0 dB leaves the arguments unchanged");
+  assert.equal(buildTranscodeArgs("/tmp/in.m4a", "/tmp/out.mp3", "192", 0).includes("-af"), false);
+
+  const louder = buildTranscodeArgs("/tmp/in.m4a", "/tmp/out.mp3", "192", 6);
+  const fi = louder.indexOf("-af");
+  assert.ok(fi >= 0, "gain adds the audio filter");
+  assert.equal(louder[fi + 1], "volume=6dB");
+  assert.ok(louder.indexOf("-i") < fi && fi < louder.indexOf("-c:a"), "volume filter sits between input and codec");
+  assert.equal(louder.at(-1), "/tmp/out.mp3");
+  assert.equal(louder.filter((a) => a === "-af").length, 1);
+
+  const quieter = buildTranscodeArgs("/tmp/in.m4a", "/tmp/out.mp3", "v0", -6);
+  assert.equal(quieter[quieter.indexOf("-af") + 1], "volume=-6dB");
+  assert.equal(quieter[quieter.indexOf("-q:a") + 1], "0", "VBR flag still present");
+
+  // The gain is a number, rounded and clamped; a non-number never reaches ffmpeg.
+  const gainArg = (gain) => {
+    const args = buildTranscodeArgs("/tmp/in.m4a", "/tmp/out.mp3", "192", gain);
+    const at = args.indexOf("-af");
+    return at >= 0 ? args[at + 1] : undefined;
+  };
+  assert.equal(gainArg(99), "volume=12dB");
+  assert.equal(gainArg(-99), "volume=-12dB");
+  assert.equal(gainArg(2.6), "volume=3dB");
+  assert.equal(gainArg(-0.4), undefined, "a value rounding to 0 dB adds no filter");
+  assert.equal(buildTranscodeArgs("/tmp/in.m4a", "/tmp/out.mp3", "192", "6; touch pwned").includes("-af"), false, "hostile non-number stays out");
+});
+
 const liveEncoder = (() => {
   const exe = process.platform === "win32" ? "ffmpeg.exe" : "ffmpeg";
   const file = path.join(ROOT, "vendor", "ffmpeg", `${process.platform}-${process.arch}`, exe);
   return existsSync(file) ? file : null;
 })();
+
+/** Mean sample level of a file in dBFS, read by the same bundled ffmpeg that encoded it. */
+function meanVolumeDb(file) {
+  const { spawnSync } = require("node:child_process");
+  const res = spawnSync(liveEncoder, ["-hide_banner", "-nostats", "-i", file, "-af", "volumedetect", "-f", "null", "-"], { encoding: "utf8" });
+  const m = /mean_volume:\s*(-?[\d.]+)\s*dB/.exec(res.stderr ?? "");
+  assert.ok(m, `mean_volume read from ffmpeg: ${String(res.stderr ?? "").slice(-300)}`);
+  return Number(m[1]);
+}
 
 test("live encoder: every quality setting produces the requested MP3 bitrate", { skip: !liveEncoder && "run node scripts/fetch-encoder.mjs first" }, async () => {
   const dir = mkdtempSync(path.join(tmpdir(), "bytune-encode-live-"));
@@ -238,6 +277,7 @@ test("live encoder: every quality setting produces the requested MP3 bitrate", {
     assert.ok(sizes["320"] > sizes["192"] && sizes["192"] > sizes["128"], "CBR file sizes follow the bitrate");
 
     // Tagging after encoding keeps the audio readable and adds the full metadata set.
+    // (The download gain is checked in its own live test below.)
     const tagged = path.join(dir, "tagged.mp3");
     await transcodeToMp3({ input, output: tagged, quality: "192", encoderPath: liveEncoder, durationSec: 1.5 });
     await writeMp3Tags(tagged, {
@@ -271,6 +311,26 @@ test("live encoder: every quality setting produces the requested MP3 bitrate", {
     } finally {
       rmSync(work, { recursive: true, force: true });
     }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("live encoder: download gain changes the saved MP3 level by the chosen decibels", { skip: !liveEncoder && "run node scripts/fetch-encoder.mjs first" }, async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "bytune-encode-gain-"));
+  try {
+    const input = path.join(ROOT, "tests/fixtures/m4a/dash.m4a");
+    const levels = {};
+    for (const db of [-6, 0, 6]) {
+      const out = path.join(dir, `gain-${db}.mp3`);
+      await transcodeToMp3({ input, output: out, quality: "192", gainDb: db, encoderPath: liveEncoder, durationSec: 1.5 });
+      const meta = await parseFile(out);
+      assert.equal(meta.format.bitrate, 192000, `${db} dB keeps the chosen bitrate`);
+      assert.ok(meta.format.duration > 1.3 && meta.format.duration < 1.8, `${db} dB keeps the duration`);
+      levels[db] = meanVolumeDb(out);
+    }
+    assert.ok(Math.abs(levels[6] - levels[0] - 6) < 0.3, `+6 dB should raise the level by about 6 dB: ${JSON.stringify(levels)}`);
+    assert.ok(Math.abs(levels[0] - levels[-6] - 6) < 0.3, `-6 dB should lower the level by about 6 dB: ${JSON.stringify(levels)}`);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

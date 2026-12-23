@@ -4,18 +4,23 @@
  * blocks the main process loop or the UI.
  *
  * Arguments are passed as an array to spawn with shell disabled, and only the
- * validated quality code, the temp input path and the temp output path ever
- * reach it. Track metadata is never put on the command line: the ID3 tag is
- * written afterwards by id3-tags.ts.
+ * validated quality code, the validated gain in dB, the temp input path and
+ * the temp output path ever reach it. Track metadata is never put on the
+ * command line: the ID3 tag is written afterwards by id3-tags.ts.
  */
 import { spawn } from "child_process";
 import * as fs from "fs";
-import { mp3QualityMode, type Mp3Quality } from "../src/lib/download-format";
+import { mp3QualityMode, normalizeDownloadGainDb, type Mp3Quality } from "../src/lib/download-format";
 
-/** The ffmpeg argument list for one MP3 conversion. */
-export function buildTranscodeArgs(input: string, output: string, quality: Mp3Quality): string[] {
+/**
+ * The ffmpeg argument list for one MP3 conversion. `gainDb` is the download gain:
+ * a volume filter on the output, so it changes only the saved file. At 0 dB the
+ * filter is left out and the arguments stay the same as before.
+ */
+export function buildTranscodeArgs(input: string, output: string, quality: Mp3Quality, gainDb = 0): string[] {
   const mode = mp3QualityMode(quality);
   const qualityArgs = mode.mode === "cbr" ? ["-b:a", `${mode.kbps}k`] : ["-q:a", String(mode.v)];
+  const gain = normalizeDownloadGainDb(gainDb);
   return [
     "-hide_banner",
     "-nostdin",
@@ -34,6 +39,7 @@ export function buildTranscodeArgs(input: string, output: string, quality: Mp3Qu
     "-1",
     "-map_chapters",
     "-1",
+    ...(gain !== 0 ? ["-af", `volume=${gain}dB`] : []),
     "-c:a",
     "libmp3lame",
     ...qualityArgs,
@@ -49,6 +55,8 @@ export interface TranscodeOptions {
   input: string;
   output: string;
   quality: Mp3Quality;
+  /** Volume change in dB applied to the saved MP3 only (default 0). */
+  gainDb?: number;
   encoderPath: string;
   durationSec?: number;
   signal?: AbortSignal;
@@ -74,13 +82,13 @@ function errorLine(stderr: string, fallback: string): string {
  * partial output file behind on failure or cancellation.
  */
 export function transcodeToMp3(opts: TranscodeOptions): Promise<void> {
-  const { input, output, quality, encoderPath, durationSec = 0, signal, onProgress } = opts;
+  const { input, output, quality, gainDb = 0, encoderPath, durationSec = 0, signal, onProgress } = opts;
   if (!encoderPath || !input || !output) {
     return Promise.reject(new Error("MP3 conversion failed: missing encoder or file path"));
   }
   if (signal?.aborted) return Promise.reject(new Error("cancelled"));
 
-  const args = buildTranscodeArgs(input, output, quality);
+  const args = buildTranscodeArgs(input, output, quality, gainDb);
   const cleanup = async (): Promise<void> => {
     await fs.promises.rm(output, { force: true }).catch(() => undefined);
     await fs.promises.rm(`${output}.tagging`, { force: true }).catch(() => undefined);

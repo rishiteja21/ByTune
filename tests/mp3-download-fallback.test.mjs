@@ -164,6 +164,13 @@ test("validateDownloadTrack and enqueueDownload reject hostile or unknown values
     const track = { id: "dQw4w9WgXcQ", title: "Song", artist: "Artist", duration: 10, thumb: "" };
     assert.throws(() => downloads.enqueueDownload(track, dir, undefined, false, "wav", "192"), /Invalid download format/);
     assert.throws(() => downloads.enqueueDownload(track, dir, undefined, false, "m4a", "v9"), /Invalid MP3 quality/);
+    for (const badGain of [-13, 13, 1.5, "6", null, NaN]) {
+      assert.throws(
+        () => downloads.enqueueDownload(track, dir, undefined, false, "mp3", "192", undefined, undefined, undefined, badGain),
+        /Invalid download gain/,
+        `rejects gain ${String(badGain)}`
+      );
+    }
     assert.throws(() => downloads.enqueueDownload({ ...track, id: "../x" }, dir), /Invalid download track/);
     assert.deepEqual(downloads.queueSnapshot(), [], "nothing was queued by the rejected calls");
   } finally {
@@ -320,6 +327,29 @@ test("a full MP3 download with the bundled encoder writes tags and a real MP3", 
     assert.equal(meta.common.album, "Test Album");
     assert.equal(meta.common.track.no, 2);
     assert.equal(meta.common.year, 2024);
+    assert.equal(downloads.queueSnapshot().length, 0);
+
+    // The same queue with a +6 dB download gain writes a louder MP3 through the real encoder.
+    const gainTrack = { ...track, id: "gainTrack1", title: "MP3 Gain Song" };
+    const gainEvents = await waitForTerminal(downloads, gainTrack.id, () =>
+      downloads.enqueueDownload(gainTrack, outDir, undefined, false, "mp3", "192", undefined, undefined, undefined, 6)
+    );
+    assert.equal(gainEvents.at(-1).type, "done", `unexpected end: ${JSON.stringify(gainEvents.at(-1))}`);
+    const gainDest = gainEvents.at(-1).path;
+    assert.equal(path.basename(gainDest), "Test Artist - MP3 Gain Song.mp3");
+    const { spawnSync } = require("node:child_process");
+    const meanDb = (file) => {
+      const res = spawnSync(liveEncoder, ["-hide_banner", "-nostats", "-i", file, "-af", "volumedetect", "-f", "null", "-"], { encoding: "utf8" });
+      const m = /mean_volume:\s*(-?[\d.]+)\s*dB/.exec(res.stderr ?? "");
+      assert.ok(m, `mean_volume read: ${String(res.stderr ?? "").slice(-300)}`);
+      return Number(m[1]);
+    };
+    const plainDb = meanDb(dest);
+    const louderDb = meanDb(gainDest);
+    assert.ok(Math.abs(louderDb - plainDb - 6) < 0.3, `+6 dB gain raises the downloaded file level by 6 dB (${plainDb} -> ${louderDb})`);
+    const gainMeta = await parseFile(gainDest);
+    assert.equal(gainMeta.format.bitrate, 192000, "gain does not change the chosen bitrate");
+    assert.equal(gainMeta.common.title, "MP3 Gain Song");
     assert.equal(downloads.queueSnapshot().length, 0);
   } finally {
     delete globalThis.__bytuneTest;

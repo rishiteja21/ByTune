@@ -29,6 +29,14 @@ export const MP3_QUALITY_LABEL: Record<Mp3Quality, string> = {
 export const DEFAULT_DOWNLOAD_FORMAT: DownloadFormat = "m4a";
 export const DEFAULT_MP3_QUALITY: Mp3Quality = "192";
 
+/**
+ * Download gain: a volume change in decibels applied when the MP3 file is written. It only
+ * changes the saved file; in-app playback and streaming keep their own volume.
+ */
+export const DOWNLOAD_GAIN_MIN_DB = -12;
+export const DOWNLOAD_GAIN_MAX_DB = 12;
+export const DEFAULT_DOWNLOAD_GAIN_DB = 0;
+
 export function isDownloadFormat(v: unknown): v is DownloadFormat {
   return v === "m4a" || v === "mp3";
 }
@@ -68,4 +76,34 @@ export function mp3QualitySummary(q: Mp3Quality): string {
   const mode = mp3QualityMode(q);
   if (mode.mode === "cbr") return `${mode.kbps} kbps constant bitrate (CBR)`;
   return mode.v === 0 ? "Variable bitrate V0 (highest VBR quality)" : "Variable bitrate V2 (smaller files)";
+}
+
+/** True for a whole-decibel download gain inside the allowed range. */
+export function isDownloadGainDb(v: unknown): v is number {
+  return (
+    typeof v === "number" &&
+    Number.isInteger(v) &&
+    v >= DOWNLOAD_GAIN_MIN_DB &&
+    v <= DOWNLOAD_GAIN_MAX_DB
+  );
+}
+
+/** Round and clamp any input to a whole decibel in range; junk becomes 0 dB (no change). */
+export function normalizeDownloadGainDb(v: unknown): number {
+  if (typeof v !== "number" || !Number.isFinite(v)) return DEFAULT_DOWNLOAD_GAIN_DB;
+  const db = Math.min(DOWNLOAD_GAIN_MAX_DB, Math.max(DOWNLOAD_GAIN_MIN_DB, Math.round(v)));
+  return db === 0 ? 0 : db; // never return -0
+}
+
+/** Short gain label: "+6 dB", "-6 dB" or "0 dB". */
+export function formatDownloadGainDb(v: number): string {
+  const db = normalizeDownloadGainDb(v);
+  return db > 0 ? `+${db} dB` : `${db} dB`;
+}
+
+/** One line describing a download gain for settings and accessibility text. */
+export function downloadGainSummary(v: number): string {
+  const db = normalizeDownloadGainDb(v);
+  if (db === 0) return "0 dB (original level)";
+  return db > 0 ? `+${db} dB (louder)` : `${db} dB (quieter)`;
 }

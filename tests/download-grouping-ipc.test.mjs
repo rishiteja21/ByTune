@@ -184,3 +184,24 @@ test("download:start accepts omitting grouping and rejects invalid grouping valu
   }
   assert.equal(h.calls.length, 1, "rejected calls never reach enqueueDownload");
 });
+
+test("download:start validates the MP3 download gain and forwards it after grouping", async () => {
+  const h = await harness();
+  await h.call("download:start", TRACK, undefined, "high", false, "mp3", "192", undefined, NAME_OPTIONS, "off", -6);
+  assert.equal(h.calls.length, 1);
+  assert.equal(h.calls[0].at(-1), -6, "the whole-decibel gain reaches enqueueDownload");
+  await h.call("download:start", TRACK, undefined, "high", false, "mp3", "192", undefined, NAME_OPTIONS, "off", 12);
+  assert.equal(h.calls.at(-1).at(-1), 12);
+  await h.call("download:start", TRACK, undefined, "high", false, "mp3", "192", undefined, NAME_OPTIONS, "off", 0);
+  assert.equal(h.calls.at(-1).at(-1), 0);
+  await h.call("download:start", TRACK, undefined, "high", false, "mp3", "192", undefined, NAME_OPTIONS, "off");
+  assert.equal(h.calls.at(-1).at(-1), undefined, "omitted gain arrives as undefined (0 dB default)");
+  for (const bad of [-13, 13, 2.5, -0.5, "6", "loud", null, NaN, Infinity, {}, [], true]) {
+    await assert.rejects(
+      h.call("download:start", TRACK, undefined, "high", false, "mp3", "192", undefined, NAME_OPTIONS, "off", bad),
+      /Invalid download gain/,
+      `rejects ${String(bad)}`
+    );
+  }
+  assert.equal(h.calls.length, 4, "rejected gains never reach enqueueDownload");
+});

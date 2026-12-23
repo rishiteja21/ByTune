@@ -25,6 +25,7 @@ export const SETTINGS_KEYS = new Set([
   "downloadQuality",
   "downloadFormat",
   "mp3Quality",
+  "downloadGainDb",
   "downloadPlaylistFolders",
   "downloadGrouping",
   "downloadNameParts",
@@ -82,6 +83,11 @@ export function downloadNamePartsOk(v: unknown): boolean {
 /** Download grouping: off, artist, genre, album or playlist. */
 export function downloadGroupingOk(v: unknown): boolean {
   return typeof v === "string" && (DOWNLOAD_GROUPINGS as readonly string[]).includes(v);
+}
+
+/** MP3 download gain: a whole decibel from -12 to +12. */
+export function downloadGainOk(v: unknown): boolean {
+  return typeof v === "number" && Number.isInteger(v) && v >= -12 && v <= 12;
 }
 
 /** Playlist track number mode: one of the fixed values. */
@@ -181,7 +187,7 @@ export function settingsFromBackup(incoming: unknown, currentEnvelope: unknown):
       continue;
     }
     // A malformed gains list would break the equalizer and the Settings page.
-    if (k in inc && (k !== "eqGains" || eqGainsOk(inc[k])) && (k !== "eqPresets" || eqPresetsOk(inc[k])) && (k !== "loudnessLevel" || ["off", "quiet", "normal", "loud"].includes(inc[k] as string)) && (k !== "matchLanguage" || matchLanguageOk(inc[k])) && (k !== "profilePhoto" || profilePhotoOk(inc[k])) && (k !== "hiddenShortcuts" || hiddenShortcutsOk(inc[k])) && (k !== "downloadFormat" || ["m4a", "mp3"].includes(inc[k] as string)) && (k !== "mp3Quality" || ["128", "192", "256", "320", "v0", "v2"].includes(inc[k] as string)) && (k !== "downloadPlaylistFolders" || typeof inc[k] === "boolean") && (k !== "downloadGrouping" || downloadGroupingOk(inc[k])) && (k !== "downloadNameParts" || downloadNamePartsOk(inc[k])) && (k !== "playlistNumberMode" || playlistNumberModeOk(inc[k])) && (k !== "playlistNumberPattern" || playlistNumberPatternOk(inc[k]))) next[k] = inc[k];
+    if (k in inc && (k !== "eqGains" || eqGainsOk(inc[k])) && (k !== "eqPresets" || eqPresetsOk(inc[k])) && (k !== "loudnessLevel" || ["off", "quiet", "normal", "loud"].includes(inc[k] as string)) && (k !== "matchLanguage" || matchLanguageOk(inc[k])) && (k !== "profilePhoto" || profilePhotoOk(inc[k])) && (k !== "hiddenShortcuts" || hiddenShortcutsOk(inc[k])) && (k !== "downloadFormat" || ["m4a", "mp3"].includes(inc[k] as string)) && (k !== "mp3Quality" || ["128", "192", "256", "320", "v0", "v2"].includes(inc[k] as string)) && (k !== "downloadGainDb" || downloadGainOk(inc[k])) && (k !== "downloadPlaylistFolders" || typeof inc[k] === "boolean") && (k !== "downloadGrouping" || downloadGroupingOk(inc[k])) && (k !== "downloadNameParts" || downloadNamePartsOk(inc[k])) && (k !== "playlistNumberMode" || playlistNumberModeOk(inc[k])) && (k !== "playlistNumberPattern" || playlistNumberPatternOk(inc[k]))) next[k] = inc[k];
   }
   return next;
 }

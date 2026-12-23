@@ -13,6 +13,7 @@ import { usePlayer } from "../stores/player";
 import { useSettings } from "../stores/settings";
 import { tintHoverHandlers, useUI } from "../stores/ui";
 import { cancelDownload, startDownload } from "../lib/downloads";
+import { formatDownloadGainDb } from "../lib/download-format";
 import { formatEta } from "../lib/download-eta";
 import { collectionFacts } from "../lib/collection";
 import { fmtTime, shortTitle } from "../lib/format";
@@ -60,9 +61,11 @@ function DownloadCover({ item }: { item: DownloadItem }) {
 function StatusText({ item }: { item: DownloadItem }) {
   if (item.status === "downloading") {
     if (item.stage === "converting") {
+      // Show a non-zero gain so the MP3 being written makes clear it gets that change.
+      const gain = item.gainDb ? ` (${formatDownloadGainDb(item.gainDb)})` : "";
       return (
         <span className="text-accent">
-          Converting to MP3{item.total > 0 ? ` · ${Math.round(item.progress * 100)}%` : "..."}
+          Converting to MP3{gain}{item.total > 0 ? ` · ${Math.round(item.progress * 100)}%` : "..."}
         </span>
       );
     }
@@ -83,7 +86,8 @@ function StatusText({ item }: { item: DownloadItem }) {
       </span>
     );
   }
-  return <span className="text-ink-faint">Saved</span>;
+  const gain = item.format === "mp3" && item.gainDb ? ` · ${formatDownloadGainDb(item.gainDb)} gain` : "";
+  return <span className="text-ink-faint">Saved{gain}</span>;
 }
 
 /** One download: a drag source like every other list row; a saved one plays on click. */
@@ -146,6 +150,7 @@ function DownloadRow({
               void startDownload(item.track, undefined, {
                 format: item.format,
                 mp3Quality: item.mp3Quality,
+                gainDb: item.gainDb,
                 playlistFolder: item.playlistFolder,
                 playlistIndex: item.playlistIndex,
                 playlistTotal: item.playlistTotal,

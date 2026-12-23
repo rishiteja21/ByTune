@@ -301,6 +301,36 @@ test("Group downloads by is a Library choice that changes the grouping setting",
   }
 });
 
+test("MP3 download gain is a Library slider from -12 to +12 dB that saves the chosen level", async () => {
+  useSettings.setState({ downloadGainDb: 0 });
+  const h = await mount(ACCOUNT, { name: "settings", param: "library" });
+  try {
+    const row = h.row("MP3 download gain");
+    assert.ok(row, "the row is in Settings > Library");
+    const slider = row.querySelector("input[type='range'][aria-label='MP3 download gain']");
+    assert.ok(slider, "the gain slider is in its row");
+    assert.equal(slider.getAttribute("min"), "-12");
+    assert.equal(slider.getAttribute("max"), "12");
+    assert.equal(slider.getAttribute("step"), "1");
+    assert.equal(slider.value, "0", "0 dB by default");
+    assert.match(norm(row.textContent), /does not change playback volume/i, "the row says it only changes the saved MP3");
+    assert.match(norm(row.textContent), /0 dB/);
+    await typeInto(h, slider, "6");
+    assert.equal(useSettings.getState().downloadGainDb, 6, "the slider saves +6 dB");
+    assert.match(norm(row.textContent), /\+6 dB/);
+    await typeInto(h, slider, "-6");
+    assert.equal(useSettings.getState().downloadGainDb, -6, "the slider saves -6 dB");
+    assert.match(norm(row.textContent), /-6 dB/);
+    await h.search("download gain");
+    assert.ok(h.shown(h.row("MP3 download gain")), "the settings search finds it");
+    await typeInto(h, h.row("MP3 download gain").querySelector("input[type='range']"), "0");
+    assert.equal(useSettings.getState().downloadGainDb, 0);
+  } finally {
+    useSettings.setState({ downloadGainDb: 0 });
+    await h.close();
+  }
+});
+
 const DOWNLOAD_NAME_DEFAULTS = {
   downloadNameParts: ["artist", "title"],
   playlistNumberMode: "off",
@@ -537,7 +567,7 @@ const EVERY_SETTING = [
   "Streaming quality", "Volume leveling", "Output device", "Equalizer", "Prevent clipping",
   "Synced lyrics", "Blur unfocused lyrics", "Romanized lyrics", "Lyrics timing",
   "Reduce animation", "Reduce dynamic blur", "Liquid glass", "Full-screen cover art", "Animated cover art", "Legacy mesh gradient", "Hide volume bar",
-  "Local music folders", "Add a folder", "Rescan library", "Filter non-music audio", "Download folder", "Download quality", "Download format", "MP3 bitrate", "Playlist folders", "Group downloads by", "Download file name", "Playlist track numbers", "Export compatible downloads",
+  "Local music folders", "Add a folder", "Rescan library", "Filter non-music audio", "Download folder", "Download quality", "Download format", "MP3 bitrate", "MP3 download gain", "Playlist folders", "Group downloads by", "Download file name", "Playlist track numbers", "Export compatible downloads",
   "Replay", "Export data", "Import data", "Reset app data", "ByTune website",
 ];
 

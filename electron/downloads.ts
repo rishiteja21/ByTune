@@ -12,8 +12,9 @@
  *   - an M4A file gets the song's title, artist, album and cover written into it
  *     before it takes its name (a file that won't take them is kept untagged)
  *   - an MP3 download runs the bundled ffmpeg encoder (libmp3lame) as a child
- *     process after the bytes land, writes ID3v2.3 tags and cover art itself,
- *     and keeps the original M4A if conversion fails (a "fallback" event)
+ *     process after the bytes land, applies the chosen download gain to that
+ *     file only, writes ID3v2.3 tags and cover art itself, and keeps the
+ *     original M4A if conversion fails (a "fallback" event)
  *   - progress + lifecycle events stream to the renderer over download:event
  */
 import { app } from "electron";
@@ -28,8 +29,10 @@ import { conversionReason, transcodeToMp3 } from "./mp3-encode";
 import { ENCODER_MISSING_MESSAGE, findEncoder } from "./encoder";
 import {
   DEFAULT_DOWNLOAD_FORMAT,
+  DEFAULT_DOWNLOAD_GAIN_DB,
   DEFAULT_MP3_QUALITY,
   isDownloadFormat,
+  isDownloadGainDb,
   isMp3Quality,
   type DownloadFormat,
   type Mp3Quality,
@@ -72,6 +75,8 @@ const queue: {
   exportCompat?: boolean;
   format: DownloadFormat;
   mp3Quality: Mp3Quality;
+  /** Decibels added to the saved MP3 file only (0 keeps the original level). */
+  gainDb: number;
   /** Sanitized playlist folder name inside the download folder, when enabled. */
   playlistFolder?: string;
   /** File name parts, order and playlist number choice for this download. */
@@ -390,11 +395,13 @@ export function enqueueDownload(
   mp3Quality?: Mp3Quality,
   playlistFolder?: string,
   nameOptions?: unknown,
-  downloadGrouping?: unknown
+  downloadGrouping?: unknown,
+  gainDb?: number
 ): "queued" {
   if (resetTask) throw new Error("Downloads reset in progress");
   if (format !== undefined && !isDownloadFormat(format)) throw new Error("Invalid download format");
   if (mp3Quality !== undefined && !isMp3Quality(mp3Quality)) throw new Error("Invalid MP3 quality");
+  if (gainDb !== undefined && !isDownloadGainDb(gainDb)) throw new Error("Invalid download gain");
   if (playlistFolder !== undefined && typeof playlistFolder !== "string") throw new Error("Invalid playlist folder");
   if (downloadGrouping !== undefined && !isDownloadGrouping(downloadGrouping)) throw new Error("Invalid download grouping");
   const clean = validateDownloadTrack(track);
@@ -408,6 +415,7 @@ export function enqueueDownload(
     exportCompat: exportCompat === true,
     format: format ?? DEFAULT_DOWNLOAD_FORMAT,
     mp3Quality: mp3Quality ?? DEFAULT_MP3_QUALITY,
+    gainDb: gainDb ?? DEFAULT_DOWNLOAD_GAIN_DB,
     playlistFolder: playlistFolder === undefined ? undefined : sanitizePlaylistFolderName(playlistFolder),
     nameOptions: normalizeDownloadNameOptions(nameOptions ?? {}),
     downloadGrouping: normalizeDownloadGrouping(downloadGrouping),
@@ -440,7 +448,7 @@ async function drain(): Promise<void> {
     const next = queue.shift();
     if (!next) break;
     active++;
-    const worker = runDownload(next.track, next.dir, next.maxKbps, next.exportCompat, next.format, next.mp3Quality, next.playlistFolder, next.nameOptions, next.downloadGrouping)
+    const worker = runDownload(next.track, next.dir, next.maxKbps, next.exportCompat, next.format, next.mp3Quality, next.gainDb, next.playlistFolder, next.nameOptions, next.downloadGrouping)
       .catch((err: unknown) => {
         const reason = err instanceof Error ? err.message : String(err);
         if (reason !== "cancelled") {
@@ -496,6 +504,7 @@ async function runDownload(
   exportCompat: boolean | undefined,
   format: DownloadFormat,
   mp3Quality: Mp3Quality,
+  gainDb: number,
   playlistFolder: string | undefined,
   nameOptions: DownloadNameOptions,
   downloadGrouping: DownloadGrouping
@@ -652,6 +661,7 @@ async function runDownload(
           input: part,
           output: tmpOut,
           quality: mp3Quality,
+          gainDb,
           encoderPath: encoder,
           durationSec: track.duration,
           signal: ctrl.signal,

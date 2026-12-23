@@ -4,7 +4,7 @@
 
 This is the [sarang-cmd/ByTune](https://github.com/sarang-cmd/ByTune) fork of [rishiteja21/ByTune](https://github.com/rishiteja21/ByTune). On top of upstream `main`, the `feature/playlist-downloads-mega` branch (PR #52) adds:
 
-- **Native MP3 downloads.** Save M4A (default) or MP3 (CBR 128, 192, 256 or 320 kbps, or VBR V0 or V2) with a bundled FFmpeg encoder, from Settings or a track's Download as menu. ByTune writes ID3 tags and cover art, shows Downloading and Converting stages, and keeps the original download if conversion fails. See [docs/MP3_DOWNLOADS.md](docs/MP3_DOWNLOADS.md).
+- **Native MP3 downloads.** Save M4A (default) or MP3 (CBR 128, 192, 256 or 320 kbps, or VBR V0 or V2) with a bundled FFmpeg encoder, from Settings or a track's Download as menu. An MP3 download gain (-12 dB to +12 dB, default 0) changes the loudness of the saved file only, not playback. ByTune writes ID3 tags and cover art, shows Downloading and Converting stages, and keeps the original download if conversion fails. See [docs/MP3_DOWNLOADS.md](docs/MP3_DOWNLOADS.md).
 - **Playlist folders.** An optional setting saves each playlist's Download all in its own folder named after the playlist. See [docs/PLAYLIST_FOLDERS.md](docs/PLAYLIST_FOLDERS.md).
 - **Playlist download fixes.** Playlist folders use the chosen Download folder. Clear all empties the download list and keeps saved files on disk. Redownload saves a playlist again without replacing existing files. See [docs/PLAYLIST_FIXES.md](docs/PLAYLIST_FIXES.md).
 - **File names and ETA.** Pick the parts and order of saved file names with a live preview, add playlist track numbers, and see a real time remaining estimate in the Downloads view. See [docs/DOWNLOAD_NAMING_AND_ETA.md](docs/DOWNLOAD_NAMING_AND_ETA.md).

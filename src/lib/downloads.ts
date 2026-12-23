@@ -5,7 +5,13 @@ import { useUI } from "../stores/ui";
 import type { Track } from "../types";
 import { requireBridge } from "./bridge";
 import { staleDownloadIds } from "./download-reconcile";
-import { normalizeDownloadFormat, normalizeMp3Quality, type DownloadFormat, type Mp3Quality } from "./download-format";
+import {
+  normalizeDownloadFormat,
+  normalizeDownloadGainDb,
+  normalizeMp3Quality,
+  type DownloadFormat,
+  type Mp3Quality,
+} from "./download-format";
 import { normalizeDownloadGrouping } from "./download-folders";
 import { normalizeDownloadNameOptions, type DownloadNameOptions } from "./download-filenames";
 
@@ -13,6 +19,8 @@ import { normalizeDownloadNameOptions, type DownloadNameOptions } from "./downlo
 export interface DownloadChoice {
   format?: DownloadFormat;
   mp3Quality?: Mp3Quality;
+  /** MP3 download gain in dB (stored in the file only); omitted uses the saved setting. */
+  gainDb?: number;
   /** Raw playlist name for the per-playlist folder (applied only while the setting is on). */
   playlistFolder?: string;
   /** 1-based position in the playlist and the downloadable track count, for playlist file naming. */
@@ -76,6 +84,9 @@ export async function startDownload(track: Track, dirOverride?: string, choice?:
   const prior = existing?.status === "failed" && !force ? existing : undefined;
   const format = normalizeDownloadFormat(choice?.format ?? prior?.format ?? s.downloadFormat);
   const mp3Quality = normalizeMp3Quality(choice?.mp3Quality ?? prior?.mp3Quality ?? s.mp3Quality);
+  // The gain is stored in the saved MP3 only. A retry keeps the row's gain; a new
+  // download (or a forced redownload) snapshots the current setting.
+  const gainDb = normalizeDownloadGainDb(choice?.gainDb ?? prior?.gainDb ?? s.downloadGainDb);
   // The playlist folder applies only while the setting is on. The playlist name stays on
   // the row so a retry can use it if the setting is on again.
   const playlistContext = (choice?.playlistFolder ?? prior?.playlistFolder)?.trim() || undefined;
@@ -108,6 +119,7 @@ export async function startDownload(track: Track, dirOverride?: string, choice?:
     stage: undefined,
     format,
     mp3Quality,
+    gainDb,
     playlistFolder: playlistContext,
     playlistIndex: playlistContext ? playlistIndex : undefined,
     playlistTotal: playlistContext ? playlistTotal : undefined,
@@ -120,7 +132,18 @@ export async function startDownload(track: Track, dirOverride?: string, choice?:
   try {
     const dir = dirOverride ?? s.downloadDir ?? undefined;
     // The main process queues it; lifecycle arrives over download:event.
-    await requireBridge().startDownload(track, dir, s.downloadQuality, s.exportDownloads, format, mp3Quality, playlistFolder, nameOptions, downloadGrouping);
+    await requireBridge().startDownload(
+      track,
+      dir,
+      s.downloadQuality,
+      s.exportDownloads,
+      format,
+      mp3Quality,
+      playlistFolder,
+      nameOptions,
+      downloadGrouping,
+      gainDb
+    );
   } catch (err) {
     useLibrary.getState().patchDownload(track.id, { status: "failed", progress: 0, stage: undefined, etaSeconds: null });
     useUI.getState().toast(

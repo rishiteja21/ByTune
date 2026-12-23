@@ -308,8 +308,8 @@ const api = {
   openPath: (p: string) => ipcRenderer.invoke("app:openPath", p),
 
   // Downloads
-  startDownload: (track: Track, dir?: string, quality?: string, exportCompat?: boolean, format?: DownloadFormat, mp3Quality?: Mp3Quality, playlistFolder?: string, nameOptions?: DownloadNameOptions, downloadGrouping?: DownloadGrouping) =>
-    ipcRenderer.invoke("download:start", track, dir, quality, exportCompat, format, mp3Quality, playlistFolder, nameOptions, downloadGrouping),
+  startDownload: (track: Track, dir?: string, quality?: string, exportCompat?: boolean, format?: DownloadFormat, mp3Quality?: Mp3Quality, playlistFolder?: string, nameOptions?: DownloadNameOptions, downloadGrouping?: DownloadGrouping, gainDb?: number) =>
+    ipcRenderer.invoke("download:start", track, dir, quality, exportCompat, format, mp3Quality, playlistFolder, nameOptions, downloadGrouping, gainDb),
   cancelDownload: (id: string) => ipcRenderer.invoke("download:cancel", id),
   downloadQueue: () => ipcRenderer.invoke("download:queue"),
   onDownloadEvent: (cb: (e: {

@@ -37,7 +37,7 @@ import { buildTrayMenu, closeAction } from "./close-to-tray";
 import { placeOnScreen, readWindowState } from "./window-state";
 import { getWindowActivity, hideWindow, trackWindowActivity } from "./window-activity";
 import type { Track } from "../src/types";
-import type { DownloadFormat, Mp3Quality } from "../src/lib/download-format";
+import { isDownloadGainDb, type DownloadFormat, type Mp3Quality } from "../src/lib/download-format";
 import { isDownloadGrouping } from "../src/lib/download-folders";
 import { Agent, setGlobalDispatcher } from "undici";
 
@@ -462,7 +462,8 @@ export function registerIpc(deps: any): void {
       mp3Quality?: unknown,
       playlistFolder?: unknown,
       nameOptions?: unknown,
-      downloadGrouping?: unknown
+      downloadGrouping?: unknown,
+      gainDb?: unknown
     ) => {
       // IPC input is rebuilt from checked fields: the id names the temp file and the text
       // fields become tags and the file name, so nothing hostile or unbounded may pass.
@@ -507,6 +508,9 @@ export function registerIpc(deps: any): void {
       if (downloadGrouping !== undefined && !isDownloadGrouping(downloadGrouping)) {
         throw new Error("Invalid download grouping");
       }
+      if (gainDb !== undefined && !isDownloadGainDb(gainDb)) {
+        throw new Error("Invalid download gain");
+      }
       // The main process cleans and bounds the name again; the folder stays one
       // direct child of the download folder and is never a renderer-supplied path.
       const cleanPlaylistFolder =
@@ -525,7 +529,8 @@ export function registerIpc(deps: any): void {
         mp3Quality as Mp3Quality | undefined,
         cleanPlaylistFolder,
         nameOptions,
-        downloadGrouping
+        downloadGrouping,
+        gainDb as number | undefined
       );
     }
   );

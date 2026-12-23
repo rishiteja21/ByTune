@@ -77,6 +77,10 @@ import { DOWNLOAD_QUALITY_LABEL, LOUDNESS_LABEL, STREAM_QUALITY_LABEL, useSettin
 import {
   DOWNLOAD_FORMAT_LABEL,
   DOWNLOAD_FORMATS,
+  DOWNLOAD_GAIN_MAX_DB,
+  DOWNLOAD_GAIN_MIN_DB,
+  downloadGainSummary,
+  formatDownloadGainDb,
   MP3_QUALITIES,
   MP3_QUALITY_LABEL,
   mp3QualitySummary,
@@ -765,6 +769,25 @@ export function LibraryPane() {
             options={MP3_QUALITIES}
             labels={MP3_QUALITY_LABEL}
             onChange={s.setMp3Quality}
+          />
+        </Row>
+        <Row
+          icon={Volume2}
+          title="MP3 download gain"
+          note="Changes how loud the saved MP3 file is, in decibels (dB). It does not change playback volume. Boost can clip loud songs; M4A downloads stay the same"
+          control={<Reading text={formatDownloadGainDb(s.downloadGainDb)} widest={["+12 dB", "-12 dB"]} />}
+        >
+          <Range
+            label="MP3 download gain"
+            valueText={downloadGainSummary(s.downloadGainDb)}
+            min={DOWNLOAD_GAIN_MIN_DB}
+            max={DOWNLOAD_GAIN_MAX_DB}
+            step={1}
+            value={s.downloadGainDb}
+            onChange={s.setDownloadGainDb}
+            ends={["12 dB quieter", "12 dB louder"]}
+            origin={0}
+            major={6}
           />
         </Row>
         <Row
