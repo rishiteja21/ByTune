@@ -313,6 +313,7 @@ test("MP3 download gain is a Library slider from -12 to +12 dB that saves the ch
     assert.equal(slider.getAttribute("max"), "12");
     assert.equal(slider.getAttribute("step"), "1");
     assert.equal(slider.value, "0", "0 dB by default");
+    assert.match(norm(row.textContent), /-12 dB \(quieter\).*\+12 dB \(louder\)/, "the slider ends name the range and direction");
     assert.match(norm(row.textContent), /does not change playback volume/i, "the row says it only changes the saved MP3");
     assert.match(norm(row.textContent), /0 dB/);
     await typeInto(h, slider, "6");

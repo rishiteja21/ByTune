@@ -15,6 +15,7 @@
 import { MATCH_LANGUAGES } from "./track-match";
 import { DOWNLOAD_NAME_PARTS, PLAYLIST_NUMBER_MODES, PLAYLIST_NUMBER_PATTERN_MAX } from "../src/lib/download-filenames";
 import { DOWNLOAD_GROUPINGS } from "../src/lib/download-folders";
+import { isDownloadGainDb } from "../src/lib/download-format";
 
 /** Device-local settings a backup must never carry or overwrite. */
 export const DEVICE_LOCAL_SETTINGS = new Set(["downloadDir", "localMusicFolder", "audioSinkId", "lyricsOffset", "closeToTray"]);
@@ -85,9 +86,9 @@ export function downloadGroupingOk(v: unknown): boolean {
   return typeof v === "string" && (DOWNLOAD_GROUPINGS as readonly string[]).includes(v);
 }
 
-/** MP3 download gain: a whole decibel from -12 to +12. */
+/** MP3 download gain: a whole decibel from -12 to +12, checked by the shared download-format rule. */
 export function downloadGainOk(v: unknown): boolean {
-  return typeof v === "number" && Number.isInteger(v) && v >= -12 && v <= 12;
+  return isDownloadGainDb(v);
 }
 
 /** Playlist track number mode: one of the fixed values. */

@@ -194,7 +194,8 @@ Existing protections are kept and the new input paths are tightened:
   reach a toast.
 - There are no new network calls, no new IPC channels, no new dependencies, and no change to the
   sandbox, CSP or external-link handling. Settings stay local like the existing settings, and
-  backup/cloud validation only accepts the two new values.
+  backup/cloud validation only accepts the known values, including format, MP3 quality and
+  download gain.
 
 ## Licensing and credits
 
@@ -257,7 +258,18 @@ Automated tests added in this change:
 Verified on this Linux x64 VM with the fetched Linux x64 binary: CBR outputs measure 128, 192,
 256 and 320 kbps, V0 produces a larger file than V2, tags and cover read back with
 `music-metadata`, and a forced encoder failure keeps the M4A and emits `fallback`. `npm test`
-passed 1052 tests with the encoder present.
+passed 1151 tests with the encoder present.
+
+The download gain was checked with a real song: Scott Buckley - Hiraeth (5:46, CC-BY, archive.org
+item `soundcloud-838919956`), downloaded through the real queue and bundled encoder at
+192 kbps over a local HTTP source at `0 dB`, `-6 dB` and `+6 dB`. Measured with FFmpeg EBU R128:
+`0 dB` gave -14.7 LUFS and -1.5 dBFS true peak, `-6 dB` gave -20.7 LUFS and -7.6 dBFS, and
+`+6 dB` gave -8.7 LUFS and a sample peak at 0 dBFS (+4.5 dBFS true peak after MP3 decode). The
+quiet and loud files moved the integrated loudness by -6.0 and +6.0 LUFS from the default; the
+`+6 dB` run clipped the loudest peaks because the source already peaks near full scale. File
+names (`Scott Buckley - Hiraeth.mp3`), 192 kbps bitrate, 5:46 duration and the title, artist
+and album tags were the same in all three files. This run used a stubbed stream URL; the
+Electron UI and the YouTube resolver were not part of it.
 
 Not tested here:
 

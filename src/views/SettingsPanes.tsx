@@ -785,7 +785,7 @@ export function LibraryPane() {
             step={1}
             value={s.downloadGainDb}
             onChange={s.setDownloadGainDb}
-            ends={["12 dB quieter", "12 dB louder"]}
+            ends={["-12 dB (quieter)", "+12 dB (louder)"]}
             origin={0}
             major={6}
           />

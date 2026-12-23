@@ -288,6 +288,32 @@ test("a single-track download from a playlist menu keeps the playlist name for P
   }
 });
 
+test("the Download as menu shows the MP3 download gain only when it is not 0 dB", () => {
+  const previousSettings = useSettings.getState();
+  const previousLibrary = { playlists: useLibrary.getState().playlists, liked: useLibrary.getState().liked, downloads: useLibrary.getState().downloads };
+  useSettings.setState({ downloadFormat: "mp3", mp3Quality: "192", downloadGainDb: 6 });
+  useLibrary.setState({ playlists: [], liked: [], downloads: {} });
+  try {
+    const song = { id: "abc123", title: "Cradles", artist: "Sub Urban", duration: 182, thumb: "" };
+    const asMenu = trackMenuItems(song).find((item) => item.label === "Download as");
+    assert.ok(asMenu, "the Download as submenu is in a song menu");
+    const labels = asMenu.children.map((child) => child.label);
+    assert.ok(labels.includes("M4A"), "M4A stays unchanged");
+    assert.ok(labels.includes("MP3 (192 kbps, +6 dB gain)"), `the default MP3 choice shows the gain: ${labels.join(", ")}`);
+    assert.ok(labels.includes("128 kbps, +6 dB gain"), "each MP3 bitrate choice shows the gain");
+
+    useSettings.setState({ downloadGainDb: 0 });
+    const plain = trackMenuItems(song).find((item) => item.label === "Download as");
+    const plainLabels = plain.children.map((child) => child.label);
+    assert.ok(plainLabels.includes("MP3 (192 kbps)"), "0 dB keeps the original label");
+    assert.ok(plainLabels.includes("128 kbps"), "0 dB keeps the bitrate labels");
+    assert.ok(!plainLabels.some((label) => /dB gain/.test(label)), "0 dB adds no gain text");
+  } finally {
+    useSettings.setState(previousSettings);
+    useLibrary.setState(previousLibrary);
+  }
+});
+
 test("only the listener's own scrolling closes a menu: the page scrolling by itself leaves it up", async () => {
   const h = await mount();
   try {

@@ -166,6 +166,26 @@ test("a converting row keeps its own text and never shows a time left", async ()
   }
 });
 
+test("MP3 rows show the download gain and M4A or 0 dB rows stay plain", async () => {
+  const h = await mount({
+    a: item("a", "Alpha", { status: "done", format: "mp3", gainDb: 6, path: "/dl/Alpha.mp3", progress: 1 }),
+    b: item("b", "Beta", { stage: "converting", format: "mp3", gainDb: -6, progress: 0.36, downloaded: 360, total: 1000 }),
+    c: item("c", "Gamma", { status: "done", format: "m4a", gainDb: 6, path: "/dl/Gamma.m4a", progress: 1 }),
+    d: item("d", "Delta", { status: "done", format: "mp3", gainDb: 0, path: "/dl/Delta.mp3", progress: 1 }),
+  });
+  try {
+    assert.match(h.rowText("Alpha"), /Saved · \+6 dB gain/, "a saved MP3 with gain shows it");
+    assert.match(h.rowText("Beta"), /Converting to MP3 \(-6 dB\) · 36%/, "a converting MP3 shows the gain being applied");
+    assert.match(h.rowText("Gamma"), /Saved/);
+    assert.ok(!/gain/.test(h.rowText("Gamma")), "an M4A row never shows the MP3 gain");
+    assert.match(h.rowText("Delta"), /Saved/);
+    assert.ok(!/gain/.test(h.rowText("Delta")), "a 0 dB MP3 row adds no gain text");
+  } finally {
+    useLibrary.setState({ downloads: {} });
+    await h.close();
+  }
+});
+
 test("queued, failed and done rows show no time left", async () => {
   const h = await mount({
     a: item("a", "Alpha", { status: "queued", etaSeconds: 60 }),
